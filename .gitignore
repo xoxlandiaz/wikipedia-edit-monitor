@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Collected data, databases, logs (never commit)
+data/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.log
+logs/
+
+# Pseudonymisation keys
+*.key
+.wikimon/
+
+# Legacy prototype (not part of the submission)
+models/
+visuals/
+*.joblib
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

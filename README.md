@@ -1,0 +1,14 @@
+# Wikipedia Edit Behaviour Monitor
+
+Individual data science and database development project (UDE5014CM).
+
+The system collects article edits of English and Russian Wikipedia from Wikimedia EventStreams
+and the MediaWiki API into SQLite, labels each edit with the `mw-reverted` tag observed 48–54 h
+after the edit, and supports the analysis (clustering, anomaly detection, ranking of edits for review).
+
+- `wikimon/` — collector package (standard library only, Python 3.10+); see [wikimon/README.md](wikimon/README.md)
+- `wikimon/tests/` — automated tests (`python -m pytest wikimon/tests`)
+- `scripts/run_collector.bat` — restarts the collector on Windows if it stops
+- `docs/pilot_sizing*.py` — feasibility pilot (2026-10-14), not part of the assessed dataset
+
+Collected data, databases, logs and the pseudonymisation key are never committed.
