@@ -1,0 +1,27 @@
+# systemd unit for the assessed Wikipedia Edit Behaviour Monitor collector.
+# Install: sudo cp wikimon-collector.service /etc/systemd/system/ && sudo systemctl daemon-reload
+[Unit]
+Description=Wikipedia Edit Behaviour Monitor collector (assessed dataset)
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=wikimon
+Group=wikimon
+WorkingDirectory=/srv/wikimon
+ExecStart=/usr/local/bin/wikimon-python -m wikimon run --db data/assessed/wikimon.sqlite
+# SIGINT lets the collector close its session cleanly (end_reason "interrupted")
+KillSignal=SIGINT
+TimeoutStopSec=90
+Restart=always
+RestartSec=30
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/wikimon/data
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
