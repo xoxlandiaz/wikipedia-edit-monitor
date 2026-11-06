@@ -25,6 +25,7 @@ LABEL_CLOSE_S = 54 * 3600
 LABEL_RETRY_BACKOFF_S = (15 * 60, 45 * 60, 90 * 60)   # up to three retries
 LABEL_BATCH = 50                  # revision IDs per API request
 LABEL_POLL_S = 30
+NETWORK_WAIT_S = 60               # network down: wait this long, no retry is spent
 
 USER_BATCH = 50                   # user names per API request
 USER_FLUSH_S = 5

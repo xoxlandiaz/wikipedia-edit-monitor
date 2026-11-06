@@ -26,6 +26,7 @@ class FakeApi:
         self.tags = {}            # rev_id -> tags
         self.missing_revs = set()
         self.fail = 0             # number of next calls that raise
+        self.fail_exc = None      # what they raise (default: an OSError)
         self.calls = []
         self.on_call = None
 
@@ -35,7 +36,7 @@ class FakeApi:
             self.on_call()
         if self.fail:
             self.fail -= 1
-            raise OSError("network down")
+            raise self.fail_exc or OSError("request failed")
         if params.get("meta") == "siteinfo":
             return {"query": {"autocreatetempuser": {"enabled": True, "genPattern": "~$1",
                                                      "matchPattern": ["~2$1"]}}}

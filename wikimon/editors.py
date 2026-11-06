@@ -12,6 +12,7 @@ import threading
 import time
 
 from . import config
+from .mwapi import is_network_down
 
 log = logging.getLogger(__name__)
 
@@ -91,6 +92,10 @@ class EditorResolver:
             results = parse_users(data, names)
         except Exception as exc:
             log.warning("user lookup failed for %s (%d names): %s", wiki, len(names), exc)
+            if is_network_down(exc):         # nothing was asked; keep the names, spend no attempt
+                for name, editor_id in items:
+                    self.queue.put((wiki, name, editor_id))
+                return True
             for name, editor_id in items:
                 key = (wiki, editor_id)
                 self._attempts[key] = self._attempts.get(key, 0) + 1
@@ -100,11 +105,12 @@ class EditorResolver:
                 else:
                     self.queue.put((wiki, name, editor_id))
             self.conn.commit()
-            return
+            return False
         for name, editor_id in items:
             self._attempts.pop((wiki, editor_id), None)
             self._update(wiki, editor_id, *results[name])
         self.conn.commit()
+        return False
 
     def drain(self, max_items=None):
         """Resolve everything currently queued (in batches per wiki)."""
@@ -117,10 +123,15 @@ class EditorResolver:
                 break
             pending.setdefault(wiki, {})[editor_id] = name
             n += 1
+        network_down = False
         for wiki, by_id in pending.items():
             items = [(name, eid) for eid, name in by_id.items()]
             for i in range(0, len(items), config.USER_BATCH):
-                self.resolve(wiki, items[i:i + config.USER_BATCH])
+                if network_down:               # don't hammer a dead network; requeue the rest
+                    for name, eid in items[i:i + config.USER_BATCH]:
+                        self.queue.put((wiki, name, eid))
+                    continue
+                network_down = self.resolve(wiki, items[i:i + config.USER_BATCH])
         return n
 
     def run(self, stop: threading.Event):

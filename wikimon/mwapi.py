@@ -1,6 +1,8 @@
 """Minimal MediaWiki Action API client: serial requests, User-Agent, maxlag handling."""
+import errno
 import json
 import logging
+import socket
 import threading
 import time
 import urllib.error
@@ -14,6 +16,22 @@ log = logging.getLogger(__name__)
 
 class ApiError(Exception):
     pass
+
+
+def is_network_down(exc):
+    """True when the request never reached Wikimedia (DNS failure, no route, refused, timeout).
+
+    Such failures say nothing about the revision or the API, so callers wait for the network
+    instead of spending a retry. HTTP errors (429, 503, ...) are answers and do not count.
+    """
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, BaseException):
+        exc = exc.reason
+    if isinstance(exc, (socket.gaierror, ConnectionError, TimeoutError, socket.timeout)):
+        return True
+    return isinstance(exc, OSError) and exc.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH,
+                                                      errno.ENETDOWN)
 
 
 def _urlopen_json(url, user_agent, timeout):
@@ -31,6 +49,7 @@ class MwApi:
         self._fetch_json = fetch_json
         self._sleep = sleep
         self._delay_s = delay_s
+        self._base_delay_s = delay_s
         self._lock = threading.Lock()
         self._last_request = 0.0
 
@@ -64,6 +83,8 @@ class MwApi:
                 data = self._fetch_throttled(url, wiki)
                 err = data.get("error") if isinstance(data, dict) else None
                 if not err:
+                    # after 429 slow-downs, return gradually to the normal pace
+                    self._delay_s = max(self._base_delay_s, self._delay_s * 0.9)
                     return data
                 if err.get("code") == "maxlag":
                     log.info("maxlag on %s, waiting", wiki)
