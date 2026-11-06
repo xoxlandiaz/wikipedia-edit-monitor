@@ -123,6 +123,67 @@ def test_failed_checks_retry_three_times_then_unknown(collector, api, clock, db_
     assert clock.t - (START + 100) < config.LABEL_CLOSE_S        # all retries inside the window
 
 
+def dns_failure():
+    import socket
+    import urllib.error
+    return urllib.error.URLError(socket.gaierror(-2, "Name or service not known"))
+
+
+def test_own_network_outage_spends_no_retry(collector, api, clock, db_path):
+    # e.g. the server's DNS fails for hours: the edit keeps all its retries for later
+    feed(collector, make_event(85), make_event(86))
+    worker = LabelWorker(db.connect(db_path), api, clock=clock)
+    clock.t = START + 100 + config.LABEL_OPEN_S
+    api.fail, api.fail_exc = 99, dns_failure()
+    for _ in range(10):
+        worker.run_once()
+        clock.t += config.NETWORK_WAIT_S
+    assert count(collector, "edit_labels") == 0
+    assert [r[0] for r in collector.conn.execute("SELECT attempts FROM label_queue")] == [0, 0]
+    assert len([c for c in api.calls if c[1].get("prop") == "revisions"]) == 10   # one try per poll
+    api.fail = 0
+    clock.t = START + 100 + config.LABEL_OPEN_S + 4 * 3600         # network back, still < 54 h
+    worker.run_once()
+    labels = collector.conn.execute("SELECT state, attempts, observation_age_s FROM edit_labels").fetchall()
+    assert [tuple(r) for r in labels] == [("tag_not_observed", 1, config.LABEL_OPEN_S + 4 * 3600)] * 2
+
+
+def test_outage_past_54_hours_still_closes_the_window(collector, api, clock, db_path):
+    feed(collector, make_event(87))
+    worker = LabelWorker(db.connect(db_path), api, clock=clock)
+    clock.t = START + 100 + config.LABEL_OPEN_S
+    api.fail, api.fail_exc = 99, dns_failure()
+    worker.run_once()
+    clock.t = START + 100 + config.LABEL_CLOSE_S + 1
+    worker.run_once()
+    label = collector.conn.execute("SELECT * FROM edit_labels").fetchone()
+    assert (label["state"], label["reason"]) == ("unknown", "window_missed")
+
+
+def test_network_errors_are_told_apart_from_api_errors():
+    import io
+    import urllib.error
+    from wikimon.mwapi import is_network_down
+    assert is_network_down(dns_failure())
+    assert is_network_down(urllib.error.URLError(ConnectionRefusedError()))
+    assert is_network_down(TimeoutError())
+    assert not is_network_down(urllib.error.HTTPError("u", 503, "Unavailable", {}, io.BytesIO()))
+    assert not is_network_down(OSError("request failed"))
+
+
+def test_editor_lookup_waits_out_network_outage(collector, api, db_path):
+    resolver = EditorResolver(db.connect(db_path), api)
+    collector.resolver = resolver
+    feed(collector, make_event(88, user="Alice"))
+    api.users = {"Alice": []}
+    api.fail, api.fail_exc = 5, dns_failure()
+    for _ in range(5):
+        resolver.drain()
+    assert collector.conn.execute("SELECT category FROM editors").fetchone()[0] == "pending"
+    resolver.drain()
+    assert collector.conn.execute("SELECT category FROM editors").fetchone()[0] == "permanent"
+
+
 def test_no_check_after_54_hours(collector, api, clock, db_path):
     feed(collector, make_event(90))
     clock.t = START + 100 + config.LABEL_CLOSE_S + 1           # collector was off for the window
@@ -231,6 +292,11 @@ def test_api_waits_and_retries_on_http_429():
     api = MwApi("UA (contact: x)", fetch_json=fetch, sleep=slept.append, delay_s=0)
     assert api.get("enwiki", {"action": "query"}) == {"query": {}}
     assert len(calls) == 3 and slept.count(7.0) == 2
+    slow = MwApi("UA", fetch_json=lambda *a: {"query": {}}, sleep=lambda s: None, delay_s=1.0)
+    slow._delay_s = 10.0                                   # as after several 429s
+    for _ in range(40):
+        slow.get("enwiki", {"action": "query"})
+    assert slow._delay_s == 1.0                            # back to the normal pace
     assert "python-urllib" not in config.user_agent("x")
 
 

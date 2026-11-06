@@ -3,12 +3,15 @@
 Each edit is checked once its age reaches 48 h. A failed request is retried up to three
 times with back-off; the label is accepted only if the check completes no later than 54 h
 after the edit. Otherwise the state is `unknown` with a reason code. Labels are frozen.
+A request that never reached Wikimedia (the collector's own network is down) does not use
+up a retry: the batch waits for the network, still within the same 48-54 h window.
 """
 import logging
 import threading
 import time
 
 from . import config
+from .mwapi import is_network_down
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +34,10 @@ def parse_revisions(data, revids):
     for item in (bad.values() if isinstance(bad, dict) else bad):
         out[int(item["revid"])] = ("unknown", "revision_not_found", None)
     return {rid: out.get(rid, ("unknown", "not_in_response", None)) for rid in revids}
+
+
+class NetworkDown(Exception):
+    """The label check could not reach Wikimedia at all."""
 
 
 class LabelWorker:
@@ -80,7 +87,11 @@ class LabelWorker:
                                        "rvprop": "ids|tags"})
             results = parse_revisions(data, revids)
         except Exception as exc:   # network, HTTP or API error: retry later
-            self._failed(wiki, rows, f"{type(exc).__name__}: {exc}"[:200])
+            error = f"{type(exc).__name__}: {exc}"[:200]
+            if is_network_down(exc):
+                self._network_down(wiki, rows, error)
+                raise NetworkDown from exc
+            self._failed(wiki, rows, error)
             return 0
         checked_at = self.clock()
         for r in rows:
@@ -94,6 +105,14 @@ class LabelWorker:
                         age if state != "unknown" else None, r["attempts"] + 1)
         self.conn.commit()
         return len(rows)
+
+    def _network_down(self, wiki, rows, error):
+        """Postpone the batch without counting an attempt; expire() still closes the window."""
+        log.warning("network down, label check postponed for %s (%d edits): %s", wiki, len(rows), error)
+        self.conn.executemany(
+            "UPDATE label_queue SET next_attempt_at = ?, last_error = ? WHERE wiki = ? AND rev_id = ?",
+            [(self.clock() + config.NETWORK_WAIT_S, error, wiki, r["rev_id"]) for r in rows])
+        self.conn.commit()
 
     def _failed(self, wiki, rows, error):
         now = self.clock()
@@ -111,14 +130,17 @@ class LabelWorker:
 
     def run_once(self, stop=None):
         done = self.expire()
-        for wiki in config.WIKIS:
-            while not (stop and stop.is_set()):
-                rows = self.due_batch(wiki)
-                if not rows:
-                    break
-                done += self.check(wiki, rows)
-                if len(rows) < config.LABEL_BATCH:
-                    break
+        try:
+            for wiki in config.WIKIS:
+                while not (stop and stop.is_set()):
+                    rows = self.due_batch(wiki)
+                    if not rows:
+                        break
+                    done += self.check(wiki, rows)
+                    if len(rows) < config.LABEL_BATCH:
+                        break
+        except NetworkDown:
+            pass                    # try again at the next poll
         return done
 
     def run(self, stop: threading.Event):
