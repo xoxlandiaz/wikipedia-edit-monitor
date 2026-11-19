@@ -6,7 +6,9 @@
 
 Все команды на сервере от root.
 
-## 0. Скопировать новый код (PowerShell на ПК, из папки `data science`)
+## 0. Скопировать новый код на сервер
+
+Папка `wikimon_update_2026-11-19` (в ней `wikimon/collector.py`, `wikimon/__main__.py`, `deploy/wikimon-drain.service`). С Mac, из папки, где она лежит:
 
 ```
 scp -r wikimon_update_2026-11-19 root@10.0.210.226:~/
