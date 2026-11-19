@@ -11,6 +11,7 @@ Approved scope: `docs/wikipedia_scope_revision_2.md` with the clarifications in
 ```
 python -m wikimon init   --db data\assessed\wikimon.sqlite --dataset assessed --contact "<email>"
 python -m wikimon run    --db data\assessed\wikimon.sqlite
+python -m wikimon drain  --db data\assessed\wikimon.sqlite
 python -m wikimon status --db data\assessed\wikimon.sqlite
 python -m pytest wikimon\tests
 ```
@@ -19,6 +20,14 @@ python -m pytest wikimon\tests
 `%USERPROFILE%\.wikimon\hmac.key` if it does not exist. The key stays outside the repository;
 back it up, because a run with a different key is refused. `scripts\run_collector.bat` restarts
 the collector whenever it stops.
+
+`drain` ends the collection period: stop `run` first. On its first run it records
+`collection_end` (when the last stream session stopped), the last stored edit
+(`last_edit_event_iso`), the number of edits and `labels_complete_by_iso` (last edit + 54 h) in
+`collection_meta`, and marks editors still pending as `unknown`. It never opens the stream; it runs
+the label checks until `label_queue` is empty and exits 0. After that, `run` refuses this database,
+so no stream recovery or backfill can add edits after the cutoff. On the server use
+`deploy/wikimon-drain.service` (see `deploy/STOP_COLLECTION.md`).
 
 ## What it guarantees
 
@@ -35,6 +44,7 @@ the collector whenever it stops.
 | Editor category: temporary (siteinfo name pattern), IP, permanent (confirmed by API), unknown; bot = event flag or `bot` group | `editors.py`, view `v_edits` |
 | Label checked once at >= 48 h, up to 3 retries (15/45/90 min), accepted only if completed by 54 h; `observation_age_s` recorded; otherwise `unknown` with reason (`window_missed`, `request_failed`, `late_response`, `revision_not_found`, `revision_suppressed`) | `labels.py` |
 | Labels frozen (UPDATE/DELETE blocked by triggers) | `edit_labels` triggers |
+| End of collection fixed once; no edits stored after it; labels still completed in their 48-54 h window | `close_collection`, `drain_labels`, `check_database` |
 | Patroller judgements and model scores in their own tables; `models.available_at` records model availability | `schema.sql` |
 
 The feasibility pilot (`docs/pilot_sizing.py`, run 2026-10-14) wrote no database; it is not part of
