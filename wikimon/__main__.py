@@ -1,16 +1,18 @@
-"""Command line: python -m wikimon {init,run,status} --db PATH"""
+"""Command line: python -m wikimon {init,run,drain,status} --db PATH"""
 import argparse
 import logging
 import logging.handlers
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config, db
-from .collector import Collector, SetupError, initialise, start_workers
+from .collector import Collector, SetupError, close_collection, drain_labels, initialise, start_workers
+from .labels import LabelWorker
 from .mwapi import MwApi
-from .pseudonym import DEFAULT_KEY_FILE, create_key, load_key
+from .pseudonym import DEFAULT_KEY_FILE, create_key, fingerprint, load_key
 
 
 def setup_logging(db_path):
@@ -55,6 +57,39 @@ def cmd_run(args):
     logging.getLogger("wikimon").info("session ended: %s", reason)
 
 
+def cmd_drain(args):
+    """End the collection period, then run label checks only until every edit has its label."""
+    setup_logging(args.db)
+    log = logging.getLogger("wikimon")
+    conn = db.connect(args.db)
+    key = load_key(args.key_file)
+    if db.get_meta(conn, "key_fingerprint") != fingerprint(key):
+        sys.exit("pseudonymisation key does not match the one this database was created with")
+    try:
+        info = close_collection(conn)
+    except SetupError as exc:
+        sys.exit(str(exc))
+    for k, v in info.items():
+        log.info("%s: %s", k, v)
+    api = MwApi(config.user_agent(db.get_meta(conn, "contact")))
+    labeller = LabelWorker(conn, api)
+    stop = threading.Event()
+    last = [0.0]
+
+    def report(left):
+        if time.time() - last[0] >= 600 or left == 0:
+            last[0] = time.time()
+            log.info("drain: %d edits still waiting for a label (all done by %s)",
+                     left, info["labels_complete_by_iso"])
+    try:
+        reason = drain_labels(labeller, stop, report=report)
+    except KeyboardInterrupt:
+        reason = "interrupted"
+    log.info("drain ended: %s", reason)
+    if reason != "labels_complete":
+        sys.exit(1)
+
+
 def fmt_ts(ts):
     return "-" if ts is None else datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")
 
@@ -62,6 +97,12 @@ def fmt_ts(ts):
 def cmd_status(args):
     conn = db.connect(args.db)
     print(f"dataset: {db.get_meta(conn, 'dataset')}, collection start: {db.get_meta(conn, 'collection_start_iso')}")
+    if db.get_meta(conn, "collection_end") is not None:
+        print(f"collection CLOSED: end {db.get_meta(conn, 'collection_end_iso')}, "
+              f"last edit {db.get_meta(conn, 'last_edit_event_iso')}, "
+              f"edits {db.get_meta(conn, 'edits_at_close')}; labels complete by "
+              f"{db.get_meta(conn, 'labels_complete_by_iso')}; still waiting: "
+              f"{conn.execute('SELECT COUNT(*) FROM label_queue').fetchone()[0]}")
     print("\nlast sessions:")
     for r in conn.execute("SELECT * FROM collection_sessions ORDER BY session_id DESC LIMIT 5"):
         print(f"  #{r['session_id']} {fmt_ts(r['started_at'])} -> {fmt_ts(r['ended_at'] or r['last_heartbeat_at'])} "
@@ -86,7 +127,7 @@ def cmd_status(args):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m wikimon")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("init", "run", "status"):
+    for name in ("init", "run", "drain", "status"):
         s = sub.add_parser(name)
         s.add_argument("--db", required=True, help="SQLite file of this dataset")
         s.add_argument("--key-file", type=Path, default=DEFAULT_KEY_FILE)
@@ -97,7 +138,7 @@ def main(argv=None):
         if name == "run":
             s.add_argument("--max-minutes", type=float, help="stop after this many minutes (smoke tests)")
     args = p.parse_args(argv)
-    {"init": cmd_init, "run": cmd_run, "status": cmd_status}[args.cmd](args)
+    {"init": cmd_init, "run": cmd_run, "drain": cmd_drain, "status": cmd_status}[args.cmd](args)
 
 
 if __name__ == "__main__":

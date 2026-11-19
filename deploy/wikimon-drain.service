@@ -1,0 +1,31 @@
+# systemd unit for the end of collection: label checks only, no EventStreams connection.
+# `wikimon drain` records the end of the collection period on its first run, then checks the
+# remaining 48-54 h labels and exits 0 once every stored edit has its label.
+# Install: sudo cp wikimon-drain.service /etc/systemd/system/ && sudo systemctl daemon-reload
+# Use only after `systemctl stop wikimon-collector && systemctl disable wikimon-collector`.
+[Unit]
+Description=Wikipedia Edit Behaviour Monitor: label checks only (collection closed)
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+Conflicts=wikimon-collector.service
+
+[Service]
+Type=simple
+User=wikimon
+Group=wikimon
+WorkingDirectory=/srv/wikimon
+ExecStart=/usr/local/bin/wikimon-python -m wikimon drain --db data/assessed/wikimon.sqlite
+KillSignal=SIGINT
+TimeoutStopSec=90
+# exit 0 = all labels done: stay stopped; a crash restarts the label checks
+Restart=on-failure
+RestartSec=60
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/wikimon/data
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

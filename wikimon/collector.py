@@ -47,6 +47,9 @@ def check_database(conn, key):
         raise SetupError("database not initialised; run `python -m wikimon init` first")
     if db.get_meta(conn, "key_fingerprint") != fingerprint(key):
         raise SetupError("pseudonymisation key does not match the one this database was created with")
+    if db.get_meta(conn, "collection_end") is not None:
+        raise SetupError("collection of new edits is closed (collection_end is set); only "
+                         "`python -m wikimon drain` may run on this database")
 
 
 class Collector:
@@ -287,6 +290,67 @@ def start_workers(collector, db_path, api, stop):
     for t in threads:
         t.start()
     return resolver, threads
+
+
+RUNNING_HEARTBEAT_S = 120      # a session with a newer heartbeat is taken to be still running
+
+
+def close_collection(conn, clock=time.time):
+    """End the collection period: no new edits are ever stored in this database again.
+
+    Records the end of the collection period (when the last stream session stopped) and the
+    last stored edit. Editors still pending lost their raw names at the stop and become
+    `unknown`. Runs once; later calls return the values already recorded.
+    """
+    if db.get_meta(conn, "collection_end") is None:
+        now = clock()
+        last = conn.execute("SELECT * FROM collection_sessions ORDER BY session_id DESC LIMIT 1").fetchone()
+        if last is not None and last["ended_at"] is None:
+            if now - (last["last_heartbeat_at"] or last["started_at"]) < RUNNING_HEARTBEAT_S:
+                raise SetupError("the stream collector seems to be running (recent heartbeat); stop it first")
+            conn.execute("UPDATE collection_sessions SET ended_at = last_heartbeat_at, "
+                         "end_reason = 'crash_or_killed' WHERE session_id = ?", (last["session_id"],))
+        conn.execute("UPDATE editors SET category = 'unknown', category_reason = "
+                     "'unresolved_at_shutdown', resolved_at = ? WHERE category = 'pending'", (now,))
+        end = conn.execute("SELECT MAX(COALESCE(ended_at, last_heartbeat_at, started_at)) "
+                           "FROM collection_sessions").fetchone()[0]
+        edge = conn.execute("SELECT MAX(event_ts), MAX(received_ts), COUNT(*) FROM edits").fetchone()
+        end = now if end is None else end
+        values = {"collection_end": f"{end:.3f}", "collection_end_iso": _iso(end),
+                  "collection_closed_at_iso": _iso(now), "edits_at_close": edge[2]}
+        if edge[0] is not None:
+            values["last_edit_event_iso"] = _iso(edge[0])
+            values["last_edit_received_iso"] = _iso(edge[1])
+            values["labels_complete_by_iso"] = _iso(edge[0] + config.LABEL_CLOSE_S)
+        for k, v in values.items():
+            db.set_meta(conn, k, v)
+        conn.commit()
+        log.info("collection closed: end %s, last edit %s, %s edits", values["collection_end_iso"],
+                 values.get("last_edit_event_iso"), edge[2])
+    keys = ("collection_end_iso", "last_edit_event_iso", "last_edit_received_iso",
+            "labels_complete_by_iso", "edits_at_close")
+    return {k: db.get_meta(conn, k) for k in keys}
+
+
+def _iso(ts):
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")[:-4] + "Z"
+
+
+def drain_labels(labeller, stop, poll_s=None, report=None):
+    """Label checks only (no stream): run until every queued edit has its frozen label."""
+    poll_s = config.LABEL_POLL_S if poll_s is None else poll_s
+    while not stop.is_set():
+        try:
+            labeller.run_once(stop)
+        except Exception:
+            log.exception("label worker error")
+        left = labeller.conn.execute("SELECT COUNT(*) FROM label_queue").fetchone()[0]
+        if report:
+            report(left)
+        if left == 0:
+            return "labels_complete"
+        stop.wait(poll_s)
+    return "stopped"
 
 
 def initialise(db_path, key, dataset, contact, collection_start, api=None):

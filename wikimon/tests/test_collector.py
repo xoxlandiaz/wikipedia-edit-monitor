@@ -313,3 +313,54 @@ def test_stream_times_parse_with_any_fraction_length():
     assert events.parse_dt("2026-10-20T16:05:01Z") == events.parse_dt("2026-10-20T16:05:01.000Z")
     assert abs(events.parse_dt("2026-10-20T16:05:01.12Z") - events.parse_dt("2026-10-20T16:05:01.120Z")) < 1e-6
     assert events.parse_dt("2026-10-20T16:05:01.1234567Z") > events.parse_dt("2026-10-20T16:05:01Z")
+
+
+def test_drain_closes_collection_and_labels_every_edit_without_stream(collector, api, clock, db_path):
+    import threading
+    feed(collector, make_event(300, ts=int(START + 100)), make_event(301, ts=int(START + 200)),
+         make_event(302, user="Pending", ts=int(START + 300)))
+    api.tags[301] = ["mw-reverted"]
+    collector.commit(force=True)
+    clock.t += 1                     # stream stopped; "Pending" was never resolved
+    collector.end_session("interrupted")
+    end_ts = clock.t
+    conn = db.connect(db_path)
+    info = col.close_collection(conn, clock=clock)
+    assert info["edits_at_close"] == "3"
+    assert info["last_edit_event_iso"].startswith(col._iso(START + 300)[:19])
+    assert float(db.get_meta(conn, "collection_end")) == end_ts
+    # no resolver ran in this test, so both names were still pending at the stop
+    assert conn.execute("SELECT COUNT(*) FROM editors WHERE category = 'pending'").fetchone()[0] == 0
+    assert {tuple(r) for r in conn.execute("SELECT category, category_reason FROM editors")} == \
+        {("unknown", "unresolved_at_shutdown")}
+    # the stream collector can never run on this database again (no backfill after the cutoff)
+    with pytest.raises(col.SetupError, match="closed"):
+        col.Collector(db.connect(db_path), DEMO_KEY, api, clock=clock)
+    # a second close keeps the first cutoff
+    clock.t += 999
+    assert col.close_collection(conn, clock=clock)["collection_end_iso"] == info["collection_end_iso"]
+
+    stop = threading.Event()
+    seen = []
+
+    def report(left):
+        seen.append(left)
+        clock.t += 3600              # each poll an hour later
+    labeller = LabelWorker(conn, api, clock=clock)
+    assert col.drain_labels(labeller, stop, poll_s=0, report=report) == "labels_complete"
+    labels = dict(conn.execute("SELECT rev_id, state FROM edit_labels").fetchall())
+    assert labels == {300: "tag_not_observed", 301: "tag_observed", 302: "tag_not_observed"}
+    ages = [r[0] for r in conn.execute("SELECT observation_age_s FROM edit_labels")]
+    assert all(config.LABEL_OPEN_S <= a <= config.LABEL_CLOSE_S for a in ages)
+    assert seen[-1] == 0 and seen[0] == 3
+    assert count(collector, "stream_connections") == 0 and count(collector, "edits") == 3
+
+
+def test_drain_refuses_while_stream_collector_is_running(collector, clock, db_path):
+    feed(collector, make_event(310))          # heartbeat just written, session not ended
+    with pytest.raises(col.SetupError, match="running"):
+        col.close_collection(db.connect(db_path), clock=clock)
+    clock.t += col.RUNNING_HEARTBEAT_S + 1    # killed without a clean stop
+    info = col.close_collection(db.connect(db_path), clock=clock)
+    reason = collector.conn.execute("SELECT end_reason FROM collection_sessions").fetchone()[0]
+    assert reason == "crash_or_killed" and info["edits_at_close"] == "1"
