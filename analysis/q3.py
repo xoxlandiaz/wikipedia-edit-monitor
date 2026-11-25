@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import statsmodels
 import statsmodels.api as sm
 from scipy import sparse, stats
 from scipy.stats import chi2
@@ -279,6 +280,11 @@ def p_text(p):
     return "< 1e-300" if p < 1e-300 else f"{p:.2g}"
 
 
+def swing(hour_odds):
+    """Odds ratio between the highest and the lowest point of the fitted day curve."""
+    return math.exp(2 * math.hypot(*(o["log_or"] for o in hour_odds.values())))
+
+
 def number(x):
     return f"{x:,.0f}" if abs(x) >= 100 else f"{x:.3g}"
 
@@ -299,12 +305,15 @@ def markdown(record):
                   "| characteristic | odds ratio (95 %) | crude odds ratio | p (Holm) | reading |", "|---|---|---|---|---|"]
         for t in e["tests"]:
             for i, (c, o) in enumerate(t["odds"].items()):
-                small = "small" if 0.8 <= o["or"] <= 1.25 else ""
+                size = swing(t["odds"]) if t["characteristic"] == "hour" else o["or"]      # the pair is read together
+                small = "small" if 0.8 <= size <= 1.25 else ""
                 joint = " (jointly)" if len(t["odds"]) > 1 else ""
                 lines.append(f"| {c} | {o['or']:.3f} ({o['ci'][0]:.3f}-{o['ci'][1]:.3f}) | {t['crude'][c]['or']:.3f} | "
                              f"{p_text(t['p_holm']) + joint if not i else ''} | {small} |")
         lines += ["", "`temporary`, `other`: against permanent accounts. `log_removed`, `log_added`: per unit of ln(1 + bytes), "
-                  "about 2.7 times as many bytes. `hour`: pair of sine and cosine, tested together.",
+                  "about 2.7 times as many bytes. `hour`: pair of sine and cosine, tested and read together: the odds at the highest "
+                  f"point of the fitted day curve are {swing(next(t['odds'] for t in e['tests'] if t['characteristic'] == 'hour')):.3f} times "
+                  "those at the lowest.",
                   f"Not estimated (no variation, or only one outcome in the group): {', '.join(e['columns_left_out']) or 'none'}; "
                   "such edits stay in the model with the reference.", "",
                   "### Editor level: numeric (each editor counted once)", "",
@@ -315,16 +324,18 @@ def markdown(record):
                 "; ".join(f"{k} {number(v)}" for k, v in t["medians"].items()), "")
             lines.append(f"| {t['characteristic']} | {a} | {b} | {t['effect']} {t['value']:+.3f} | {p_text(t['p_holm'])} | {small} |")
         lines += ["", "### Editor level: categories (share of editors with at least one tagged edit)", "",
-                  "| characteristic | group | editors | tagged share (95 %) | difference (95 %) | Cramer's V | p (Holm) | reading |",
-                  "|---|---|---|---|---|---|---|---|"]
+                  "| characteristic | group | editors | tagged share (95 %) | difference (95 %) | odds ratio | Cramer's V | p (Holm) | reading |",
+                  "|---|---|---|---|---|---|---|---|---|"]
         for t in m["editor_categorical"]:
             for i, (g, s) in enumerate(t["shares"].items()):
                 d = t["differences"].get(f"{g} - {t['groups'][0]}")
+                few = s["editors"] < MIN_EXPECTED                    # an interval of a handful of editors says nothing
                 lines.append(
-                    f"| {t['characteristic'] if not i else ''} | {g} | {s['editors']:,} | {100 * s['share']:.2f} % "
-                    f"({100 * s['ci'][0]:.2f}-{100 * s['ci'][1]:.2f}) | "
-                    + (f"{100 * d['value']:+.2f} ({100 * d['ci'][0]:+.2f} to {100 * d['ci'][1]:+.2f})" if d else "-")
-                    + (f" | {t['value']:.3f} | {p_text(t['p_holm'])} | {'small' if t['value'] < 0.1 else ''} |" if not i else " | | | |"))
+                    f"| {t['characteristic'] if not i else ''} | {g} | {s['editors']:,} | "
+                    + ("too few |" if few else f"{100 * s['share']:.2f} % ({100 * s['ci'][0]:.2f}-{100 * s['ci'][1]:.2f}) |")
+                    + (f" {100 * d['value']:+.2f} ({100 * d['ci'][0]:+.2f} to {100 * d['ci'][1]:+.2f}) |" if d and not few else " - |")
+                    + (f" {t['odds_ratio']:.3f} |" if "odds_ratio" in t and i == 1 else " - |")
+                    + (f" {t['value']:.3f} | {p_text(t['p_holm'])} | {'small' if t['value'] < 0.1 else ''} |" if not i else " | | |"))
         lo, hi = min(r["hourly"], key=lambda h: h["share"]), max(r["hourly"], key=lambda h: h["share"])
         lines += ["", "### Hour of the day (UTC)", "",
                   f"Lowest {100 * lo['share']:.2f} % at {lo['hour']:02d} h ({100 * lo['ci'][0]:.2f}-{100 * lo['ci'][1]:.2f}), highest "
@@ -332,11 +343,25 @@ def markdown(record):
                   "### Sensitivity (joint model, odds ratios)", "",
                   "| characteristic | main | without busiest pages | unknown as not observed | one edit per editor | without new pages (added later) |",
                   "|---|---|---|---|---|---|"]
-        others = [r["sensitivity"][n]["edit_level"] for n in ("without_busiest_pages", "unknown_as_not_observed", "first_edit_per_editor", "without_new_pages")]
+        others = [r["sensitivity"][n]["edit_level"] for n in ("without_busiest_pages", "unknown_as_not_observed",
+                                                              "first_edit_per_editor", "without_new_pages")]
         for t in e["tests"]:
             for c, o in t["odds"].items():
-                cells = [next((x["odds"][c]["or"] for x in other["tests"] if c in x["odds"]), None) for other in others]
-                lines.append(f"| {c} | {o['or']:.3f} | " + " | ".join("-" if v is None else f"{v:.3f}" for v in cells) + " |")
+                found = [next((x for x in other["tests"] if c in x["odds"]), None) for other in others]
+                lines.append(f"| {c} | {o['or']:.3f} | " + " | ".join(
+                    "-" if x is None else f"{x['odds'][c]['or']:.3f} ({x['odds'][c]['ci'][0]:.3f}-{x['odds'][c]['ci'][1]:.3f}), "
+                    f"p {p_text(x['p_holm'])}" for x in found) + " |")
+        lines += ["", "p: Holm within the family of that column; for `temporary`, `other` and the hour terms it is the joint test.", "",
+                  "### Sensitivity (editor level)", "",
+                  "| characteristic | effect | main | without busiest pages | unknown as not observed |", "|---|---|---|---|---|"]
+        for kind in ("editor_numeric", "editor_categorical"):
+            for t in m[kind]:
+                cells = [next((x for x in v[kind] if x["characteristic"] == t["characteristic"]), None)
+                         for v in (m, r["sensitivity"]["without_busiest_pages"], r["sensitivity"]["unknown_as_not_observed"])]
+                lines.append(f"| {t['characteristic']} | {t['effect']} | " + " | ".join(
+                    "-" if x is None else f"{x['value']:+.3f}"
+                    + (f" (odds ratio {x['odds_ratio']:.3f})" if "odds_ratio" in x else "") + f", p {p_text(x['p_holm'])}"
+                    for x in cells) + " |")
         for t in m["editor_categorical"]:
             if "without_small_groups" in t:
                 v = t["without_small_groups"]
@@ -367,7 +392,7 @@ def main(argv=None):
     path = db.resolve_path(args.db)
     dataset = db.verify(path)
     conn, out = db.open_readonly(path), Path(args.out)
-    record = {"made_at": q2.now(), "dataset_sha256": dataset, "versions": q1.versions(), "period": [START, END],
+    record = {"made_at": q2.now(), "dataset_sha256": dataset, "versions": {**q1.versions(), "statsmodels": statsmodels.__version__}, "period": [START, END],
               "bootstrap": BOOTSTRAP, "seed": SEED, "source_sha256": db.sha256(__file__), "wikis": {}}
     for wiki in config.WIKIS:
         print(wiki, flush=True)

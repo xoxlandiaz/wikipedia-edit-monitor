@@ -116,3 +116,27 @@ def test_refuses_without_the_test_other_code_or_an_incomplete_table(ready, monke
     with pytest.raises(SystemExit, match="test days come first"):
         unseen.run(conn, out)
     assert not (out / unseen.STARTED).exists()
+
+
+@pytest.mark.parametrize("what, message", [("models", "does not belong"), ("versions", "versions differ"), ("table", "other code")])
+def test_refuses_other_models_libraries_or_a_table_of_other_code(ready, monkeypatch, what, message):
+    conn, out = ready
+    if what == "models":
+        (out / q2.MODELS).write_bytes((out / q2.MODELS).read_bytes() + b"x")
+    elif what == "versions":
+        monkeypatch.setattr(unseen.q1, "versions", lambda: {"numpy": "0"})
+    else:
+        pipeline.alter(out / unseen.TABLE, "UPDATE build_info SET value = json_set(value, '$.\"features.py\"', 'x') "
+                                           "WHERE key = 'source_files_sha256'")
+    with pytest.raises(SystemExit, match=message):
+        unseen.run(conn, out)
+    assert not (out / unseen.STARTED).exists() and not (out / unseen.RANKING).exists()
+
+
+def test_features_refuse_other_cluster_models(ready, monkeypatch):
+    conn, out = ready
+    monkeypatch.setattr(unseen, "frozen_record", lambda o: json.loads((o / q2.RECORD).read_text()))
+    real = unseen.lagged.load
+    monkeypatch.setattr(unseen.lagged, "load", lambda o: (real(o)[0], "other"))
+    with pytest.raises(SystemExit, match="other lagged-cluster models"):
+        unseen.features(conn, out, config.DB_SHA256)

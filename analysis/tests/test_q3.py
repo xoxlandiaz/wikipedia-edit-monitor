@@ -246,3 +246,64 @@ def test_figures_are_drawn_from_the_record_only(frame, tmp_path):
     r = q3.analyse(frame, draws=10, report=lambda _: None)
     made = figures.draw({"wikis": {"enwiki": r, "ruwiki": r}}, tmp_path / "f")
     assert [p.name for p in made] == list(figures.FIGURES) and all(p.stat().st_size > 10000 for p in made)
+
+
+def test_interval_of_a_difference_lies_around_it():
+    people = pd.DataFrame({"tagged": [1] * 60 + [0] * 140 + [1] * 120 + [0] * 80, "category": ["permanent"] * 200 + ["temporary"] * 200,
+                           "empty": 0, "minor": 0, "new": 0})
+    d = q3.editor_categorical(people, draws=300)[0]["differences"]["temporary - permanent"]
+    assert d["value"] == pytest.approx(0.3) and 0 < d["ci"][0] < 0.3 < d["ci"][1]
+
+
+def edited(record, **odds):
+    for t in record["main"]["edit_level"]["tests"]:
+        if t["characteristic"] in odds:
+            for c, o in t["odds"].items():
+                o.update(odds[t["characteristic"]] if len(t["odds"]) == 1 else odds[t["characteristic"]][c])
+    return q3.markdown({"wikis": {"enwiki": record}}).split("### Editor level")[0]
+
+
+def reading(text, name):
+    return next(x for x in text.splitlines() if x.startswith(f"| {name} |")).split("|")[-2].strip()
+
+
+@pytest.mark.parametrize("value, expected", [(0.79, ""), (0.8, "small"), (1.25, "small"), (1.26, "")])
+def test_small_is_the_limit_of_the_protocol(frame, value, expected):
+    text = edited(q3.analyse(frame, draws=5, report=lambda _: None), empty={"or": value})
+    assert reading(text, "empty") == expected
+
+
+def test_hour_is_read_as_one_curve_not_by_its_two_coefficients(frame):
+    record = q3.analyse(frame, draws=5, report=lambda _: None)
+    h = 2 * np.pi * np.linspace(0, 1, 2001)
+    for b in ((0.115, 0.067), (0.02, -0.03)):
+        curve = np.exp(b[0] * np.sin(h) + b[1] * np.cos(h))
+        pair = {"hour_sin": {"log_or": b[0], "or": np.exp(b[0])}, "hour_cos": {"log_or": b[1], "or": np.exp(b[1])}}
+        assert q3.swing(pair) == pytest.approx(curve.max() / curve.min(), abs=1e-5)
+        text = edited(record, hour=pair)
+        assert reading(text, "hour_sin") == reading(text, "hour_cos") == ("small" if q3.swing(pair) <= 1.25 else "")
+
+
+def test_report_repeats_the_tests_of_every_sensitivity(frame):
+    r = q3.analyse(frame, draws=5, report=lambda _: None)
+    text = q3.markdown({"wikis": {"enwiki": r}})
+    part = text.split("### Sensitivity (editor level)")[1].split("###")[0]
+    for c in ("size_delta", "abs_size", "size_rel", "abs_size by category", "category", "empty", "minor", "new"):
+        cells = next(x for x in part.splitlines() if x.startswith(f"| {c} |")).split("|")[3:6]
+        for cell, v in zip(cells, (r["main"], r["sensitivity"]["without_busiest_pages"], r["sensitivity"]["unknown_as_not_observed"]),
+                           strict=True):
+            t = next((x for x in v["editor_numeric"] + v["editor_categorical"] if x["characteristic"] == c), None)
+            assert cell.strip() == "-" if t is None else f"{t['value']:+.3f}" in cell and f"p {q3.p_text(t['p_holm'])}" in cell
+            assert t is None or "odds_ratio" not in t or f"odds ratio {t['odds_ratio']:.3f}" in cell
+    joint = text.split("### Sensitivity (joint model")[1].split("###")[0]
+    o = r["sensitivity"]["first_edit_per_editor"]["edit_level"]["tests"]
+    empty = next(t for t in o if t["characteristic"] == "empty")["odds"]["empty"]
+    assert f"{empty['or']:.3f} ({empty['ci'][0]:.3f}-{empty['ci'][1]:.3f})" in joint
+
+
+def test_groups_of_a_few_editors_get_no_interval(frame):
+    few = frame.copy()
+    few.loc[few["editor"].isin(few["editor"].unique()[:2]), "category"] = "other"
+    r = q3.analyse(few, draws=5, report=lambda _: None)
+    row = next(x for x in q3.markdown({"wikis": {"ruwiki": r}}).splitlines() if "| other | 2 |" in x)
+    assert row.split("|")[4:6] == [" too few ", " - "]

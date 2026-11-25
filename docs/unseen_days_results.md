@@ -69,9 +69,14 @@ Outcome: tag observed at the first successful check between 48 and 54 hours. Six
 * On English the mean precision of Isolation Forest and the baseline is almost equal here (0.482 and 0.489), but two of the five seeds are `below` and PR-AUC is lower (0.123 against 0.201): again not equality.
 * The English baseline is lower than on the test days (0.489 against 0.557), the Russian one higher (0.286 against 0.233). Single days of the baseline range from 28 to 62 (English) and from 20 to 37 (Russian) tagged edits in 100: four or six days do not fix a mean precisely.
 
-## Found afterwards: new pages cannot carry the tag
+## Noted afterwards: no new page has the tag
 
-In the whole period the tag was never observed on a page creation (0 of 50,586 with a definite outcome, both wikis; `docs/q3_results.md`). A page creation is not reverted by a later edit in the way the tag records; pages that are not wanted are deleted, and their first edit then counts as `unknown`. Page creations in the daily top lists:
+In the whole period the tag was not observed on any page creation (0 of 41,173 definite outcomes on English, 0 of 9,413 on
+Russian; `docs/q3_results.md`). A likely reason, not checked for single pages: the tag marks an edit that a later edit
+undid, and an unwanted new page is deleted instead. If it is deleted before the label check, its first edit counts as
+`unknown`. The table of the training days in the first audit (24 November) already showed 0 tagged new pages (15,656 and
+3,617 edits), so this could have been seen before the design of Q2 was fixed; what it means for the rankings was noticed
+only after the test and these days were read. Page creations in the daily top lists:
 
 | wiki | method | part | new pages | of them unknown | places |
 |---|---|---|---|---|---|
@@ -88,4 +93,13 @@ In the whole period the tag was never observed on a page creation (0 of 50,586 w
 | ruwiki | lof | additional | 30 | 1 | 600 |
 | ruwiki | lof | test | 17 | 0 | 400 |
 
-Isolation Forest spends many Russian places on new pages, which can only count as misses or unknown. This explains part of its low Russian precision and most of its unknown outcomes. It is a property of the outcome, not evidence that those pages were good. It was noticed after the results, so no ranking is changed; leaving out new pages would be a new design that needs other test days.
+Isolation Forest spends many Russian places on new pages (386 of 1,000 in both parts), none of which was observed with
+the tag: they count as misses or unknown. This is part of the reason for its low Russian precision and covers most of its
+unknown outcomes. It is a property of the outcome, not evidence that those pages were good. No ranking is changed because of
+it; leaving out new pages would be a new design that needs other test days.
+
+## What was known before
+
+The protocol says that outcomes per day had not been seen. To be exact: `audit.md` of 24 November listed, for every day
+of the period, how many edits per wiki were `unknown` (for example 122 on English on 9 November). It held no number of
+tagged edits for 9-14 November.
