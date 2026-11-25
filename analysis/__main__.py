@@ -1,11 +1,12 @@
 """Command line: python -m analysis {split,audit,lagged,features,check-features} [--db PATH]"""
 import argparse
+import json
 import sqlite3
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import audit, build, config, db, lagged, split
+from . import audit, build, config, db, lagged, q2, split
 
 
 def main(argv=None):
@@ -37,8 +38,10 @@ def main(argv=None):
     out = Path(args.out)
     through_test = getattr(args, "through", None) == "test"
     table = out / ("features_through_test.sqlite" if through_test else "features.sqlite")
-    if through_test and not (out / "q2.json").exists():
-        raise SystemExit("q2.json is missing: the test features use test labels; build them after Q2 is frozen")
+    if through_test:
+        if not (out / q2.RECORD).exists():
+            raise SystemExit("q2.json is missing: the test features use test labels; build them after Q2 is frozen")
+        q2.check_record(out, json.loads((out / q2.RECORD).read_text(encoding="utf-8")))
     if path in (table.resolve(), table.with_name(table.name + ".partial").resolve()):
         raise SystemExit("the output would overwrite the input database")
     dataset = None if args.skip_hash else db.verify(path)

@@ -246,7 +246,8 @@ def freeze(conn, out, models):
     (out / "q1.json").write_text(json.dumps(record))
     (out / "lagged_models.joblib").write_bytes(b"lagged")
     q2 = {"q1_models_file_sha256": record["models_file_sha256"],
-          "lagged_models_file_sha256": q1.db.sha256(out / "lagged_models.joblib")}
+          "lagged_models_file_sha256": q1.db.sha256(out / "lagged_models.joblib"),
+          "source_files_sha256": q1.file_hashes()}
     (out / "q2.json").write_text(json.dumps(q2))
     return record, q2
 
@@ -322,6 +323,10 @@ def test_nothing_of_the_test_days_is_read_unless_everything_is_frozen(builder, t
     refuses("on these Q1 models", "q2.json", changed(q2, q1_models_file_sha256="other"))
     refuses("on these lagged-cluster models", "q2.json", changed(q2, lagged_models_file_sha256="other"))
     refuses("on these lagged-cluster models", "lagged_models.joblib", None)
+    refuses("changed since Q2 was frozen: config.py", "q2.json",
+            changed(q2, source_files_sha256=q2["source_files_sha256"] | {"config.py": "x"}))
+    refuses("changed since Q2 was frozen", "q2.json", json.dumps(
+        {k: v for k, v in q2.items() if k != "source_files_sha256"}).encode())
     refuses("is not the source Q1", f"{q1.SOURCE_DIR}/labels.py", b"# edited")
     for wiki in ("enwiki", "ruwiki"):
         wrong = {w: dict(a) for w, a in record["reference_assignments_sha256"].items()}
