@@ -86,9 +86,11 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
   check, decided after the test was read) and 15-18 November (test), never combined. The file is made only from rankings
   and outcomes that equal the recorded ones; building refuses otherwise. It opens on the first unseen day and the baseline,
   fixed in `docs/unseen_days_protocol.md`. It holds no editor name, identifier or comment; titles of edits with an unknown
-  outcome (mostly deleted pages) are left out. The assessed database is opened read-only, and only to build the file.
+  outcome (mostly deleted pages) are left out. It is not anonymous: a revision number leads to its editor on Wikipedia, and
+  a page deleted after the label check keeps its title. The assessed database is opened read-only, and only to build the file.
 * **Pages** use one stylesheet and one small script from `app/static` (no external resource). The script only shows
-  tooltips that repeat what the page also says; everything works without it. Light and dark follow the system.
+  tooltips; their content is also in the page (table, labels for screen readers) and everything works without it. A missing
+  or damaged history file switches this page off, not the application. Light and dark follow the system.
 
 ## Limitations
 

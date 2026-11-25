@@ -1,4 +1,5 @@
 """Historical days: the file is made only from recorded rankings and outcomes, and the page shows exactly that."""
+import html
 import json
 import re
 
@@ -154,6 +155,96 @@ def test_lines_break_between_the_two_parts_and_stay_in_the_chart(past):
     assert all(b - a >= 15 for a, b in zip(y, y[1:]))
     parts = charts.timeline(past)
     assert [p[1] for p in parts] == [10, 4, 3, 6, 4] and parts[3][3] == "9 Nov - 14 Nov"
+
+
+def cells(page, heading):
+    """The table under a heading, as plain text."""
+    table = re.search(r"<h2>" + heading + r".*?<tbody>(.*?)</tbody>", page, re.S)[1]
+    rows = [re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S) for r in re.findall(r"<tr>(.*?)</tr>", table, re.S)]
+    return [[" ".join(html.unescape(re.sub(r"<[^>]+>", "", c)).split()) for c in r] for r in rows]
+
+
+WORDS = {"above": "better than the rule", "below": "worse than the rule", "no difference shown": "no difference shown"}
+
+
+@pytest.mark.parametrize("wiki", config.WIKIS)
+@pytest.mark.parametrize("verdict", WORDS)
+def test_result_table_shows_the_recorded_values_in_the_right_columns(live, models, past, wiki, verdict):
+    for i, p in enumerate(("test", "unseen")):              # every cell gets its own value, so that a swap is seen
+        for j, m in enumerate(config.METHODS):
+            s = past.summary[p]["wikis"][wiki]["methods"][m]
+            s["precision"].update(mean=0.1 + i / 4 + j / 50, ci=[0.05 + i / 4 + j / 50, 0.15 + i / 4 + j / 50])
+            s.update(verdict=verdict if p == "test" else "no difference shown", robust=m == "lof")
+        past.summary[p]["wikis"][wiki]["seeds"]["iforest"] = [[0.1 + i / 4, v] for v in ["below"] * (i + 2) + ["above"] * (3 - i)]
+    page = web.create_app(models, live.path, past=past).test_client().get("/results", query_string={"wiki": wiki}).text
+    for j, (m, row) in enumerate(zip(config.METHODS, cells(page, "Result,"), strict=True)):
+        test, unseen_ = (f"{100 * v:.1f} % ({100 * v - 5:.1f}-{100 * v + 5:.1f})" for v in (0.1 + j / 50, 0.35 + j / 50))
+        word = "-" if m == "baseline" else WORDS[verdict]
+        if m == "iforest" and verdict != "no difference shown":
+            word += " not if the unknown outcomes all favour it"
+        assert row == [charts.NAMES[m], test, word, unseen_, "-" if m == "baseline" else "no difference shown"]
+    text = " ".join(re.sub(r"<[^>]+>", "", page).split())
+    assert "Isolation Forest, test: five random seeds give 10.0, 10.0" in text and "2 of 5 are worse than the rule" in text
+    assert "Isolation Forest, additional: five random seeds give 35.0, 35.0" in text and "3 of 5 are worse than the rule" in text
+
+
+@pytest.mark.parametrize("method", config.METHODS)
+def test_tiles_show_the_numbers_of_the_chosen_day(site, past, method):
+    d = past.by["ruwiki", 20767]
+    own = d["methods"][method]
+    page = site.get("/results", query_string={"wiki": "ruwiki", "method": method, "day": charts.iso(20767)}).text
+    tiles = dict(re.findall(r'<div class="tile[^"]*"><span>(.*?)</span><b>(.*?)</b>', page))
+    notes = re.findall(r'<div class="tile[^"]*">.*?<small>(.*?)</small>', page)
+    assert tiles == {f"Tagged edits among the first {d['k']}, {charts.day_name(20767, True)}": str(own["tagged"]),
+                     f"A random choice of {d['k']}": f"{d['k'] * d['base_rate']:.1f}",
+                     "Compared with random": f"{own['precision'] / d['base_rate']:.1f}×", "Edits scored that day": f"{d['eligible']:,}"}
+    assert notes[0].startswith(charts.NAMES[method])
+    assert notes[3].startswith(f"{d['outcomes']['tag_observed']} tagged; {100 * own['tagged'] / d['outcomes']['tag_observed']:.1f} %")
+    daily = cells(page, "Share of the daily top")
+    row = next(r for r in daily if r[0] == charts.day_name(20767))
+    assert [c.split(" %")[0] for c in row[2:]] == [f"{100 * d['methods'][m]['precision']:.1f}" for m in config.METHODS] + [
+        f"{100 * d['base_rate']:.1f}"]
+
+
+def test_higher_values_are_drawn_higher(past):
+    for wiki in config.WIKIS:
+        c = charts.lines(past, wiki, config.METHODS)
+        seen = sorted((v, y) for m, values in c["daily"].items() for v, (_, y) in zip(values, c["points"][m], strict=True))
+        assert all(a[1] >= b[1] for a, b in zip(seen, seen[1:])) and seen[0][1] > seen[-1][1]
+        assert all(a[1] > b[1] for a, b in zip(c["ticks"], c["ticks"][1:])) and c["ticks"][0] == (0, c["bottom"])
+
+
+def test_building_refuses_models_of_another_record(made, tmp_path):
+    conn, out, _ = made
+    (out / q2.MODELS).write_bytes((out / q2.MODELS).read_bytes() + b"x")
+    with pytest.raises(SystemExit, match="does not belong"):
+        history.build(conn, out, tmp_path / "other.json")
+
+
+DAMAGE = {"no days": lambda r: r.update(days=[]), "one wiki": lambda r: r.update(days=[d for d in r["days"] if d["wiki"] == "enwiki"]),
+          "no edits": lambda r: r.pop("edits"), "one edit": lambda r: r["edits"]["ruwiki"].popitem(), "no split": lambda r: r.pop("split"),
+          "no summary": lambda r: r["summary"].pop("test"), "no verdict": lambda r: r["summary"]["unseen"]["wikis"]["ruwiki"]["methods"]["lof"].pop("verdict"),
+          "no seeds": lambda r: r["summary"]["test"]["wikis"]["enwiki"].pop("seeds"), "no time": lambda r: r.pop("frozen_at"),
+          "short list": lambda r: r["days"][3]["methods"]["lof"]["top"].pop(), "no method": lambda r: r["days"][0]["methods"].pop("iforest"),
+          "no counts": lambda r: r["days"][0].pop("outcomes"), "a list": None}
+
+
+@pytest.mark.parametrize("what", DAMAGE)
+def test_a_damaged_file_switches_off_the_page_and_nothing_else(live, models, made, tmp_path, caplog, what):
+    raw = json.loads(made[2].read_text())
+    if DAMAGE[what]:
+        DAMAGE[what](raw)
+    path = tmp_path / "damaged.json"
+    path.write_text(json.dumps(raw if DAMAGE[what] else [1]))
+    with pytest.raises(history.HistoryError, match="damaged"):
+        history.load(path)
+    assert history.load_or_none(path) is None and "switched off" in caplog.text
+    client = web.create_app(models, live.path, past=history.load_or_none(path)).test_client()
+    assert client.get("/results").status_code == 200 and client.get("/").status_code == 200
+
+
+def test_dates_do_not_depend_on_the_system():
+    assert (charts.day_name(20766), charts.day_name(20766, True), charts.day_name(20776)) == ("9 Nov", "9 Nov 2026", "19 Nov")
 
 
 def test_shipped_file_is_the_one_of_the_recorded_models():

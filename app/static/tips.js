@@ -1,4 +1,4 @@
-// Tooltips only repeat what the page also shows as text. Values are set as text, never as HTML.
+// Tooltips repeat what the page also says in text or in labels for screen readers. Values are set as text, never as HTML.
 (() => {
   const tip = document.createElement("div");
   tip.id = "tip"; tip.hidden = true; document.body.append(tip);

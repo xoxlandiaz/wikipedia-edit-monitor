@@ -30,7 +30,7 @@ def serve(args, models, key=None):
     state, stop = {}, threading.Event()
     live_db.open_live(args.db).close()
     # binds the port first: if it is taken, nothing else is started
-    server = make_server("127.0.0.1", args.port, create_app(models, args.db, state, past=history.load()), threaded=True)
+    server = make_server("127.0.0.1", args.port, create_app(models, args.db, state, past=history.load_or_none()), threaded=True)
     threads = [threading.Thread(target=scoring.worker, name="scorer", daemon=True,
                                 args=(lambda: live_db.open_live(args.db), models, stop, state))]
     runner = None

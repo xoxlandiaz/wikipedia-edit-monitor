@@ -13,4 +13,8 @@ after the edit, and supports the analysis (clustering, anomaly detection, rankin
 
 - `snapshot/` — the collected, pseudonymised database as compressed parts; see [snapshot/README.md](snapshot/README.md)
 
-Apart from this one snapshot, collected data, databases, logs and the pseudonymisation key are never committed.
+- `app/` — live application and model check on historical days; see [app/README.md](app/README.md)
+- `analysis/` — features, Q1-Q3; see [analysis/README.md](analysis/README.md)
+
+Apart from this one snapshot and `app/history_files/history.json` (daily top lists of ten days, an exception approved by the
+owner on 2026-11-26), collected data, databases, logs and the pseudonymisation key are never committed.

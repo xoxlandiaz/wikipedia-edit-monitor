@@ -6,6 +6,7 @@ top lists of 9-14 November (additional check) and 15-18 November (test), without
 An edit with an unknown outcome mostly belongs to a page that was deleted since; its title is left out.
 """
 import json
+import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +23,9 @@ PERIODS = (("unseen", "gap", unseen.TABLE, unseen.RANKING, unseen.RESULT),
            ("test", "test", "features_through_test.sqlite", q2.RANKING, q2.RESULT))
 FIRST_VIEW = ("enwiki", "baseline")         # fixed in docs/unseen_days_protocol.md: first unseen day, not chosen by result
 STATES = ("tag_observed", "tag_not_observed", "unknown")
+
+
+log = logging.getLogger(__name__)
 
 
 class HistoryError(Exception):
@@ -127,6 +131,18 @@ class History:
         self.by = {(d["wiki"], d["day"]): d for d in raw["days"]}
         self.days = sorted({d["day"] for d in raw["days"]})
         self.period = {d["day"]: d["period"] for d in raw["days"]}
+        # everything the pages read, so that a damaged file is noticed when it is loaded and not on a page
+        if set(self.by) != {(w, d) for w in config.WIKIS for d in self.days} or set(self.period.values()) != {"unseen", "test"}:
+            raise KeyError("days")
+        for (wiki, day), d in self.by.items():
+            d["k"], d["eligible"], d["base_rate"], [d["outcomes"][s] for s in STATES]
+            for m in config.METHODS:
+                own, s = d["methods"][m], self.summary[d["period"]]["wikis"][wiki]["methods"][m]
+                own["tagged"], own["unknown"], own["precision"], s["precision"]["mean"], s["precision"]["ci"], s["verdict"], s["robust"]
+                if len(self.top(wiki, day, m)) != d["k"]:
+                    raise KeyError("top")
+            [self.summary[d["period"]]["wikis"][wiki]["seeds"][m] for m in ("iforest", "lof")]
+        [self.summary[p]["evaluated_at"] for p in ("unseen", "test")], raw["frozen_at"], [raw["split"][p] for p in split.PARTS]
 
     def top(self, wiki, day, method):
         found = []
@@ -145,8 +161,17 @@ def load(path=None):
         return None
     try:
         return History(json.loads(path.read_text(encoding="utf-8")))
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         raise HistoryError(f"{path} is damaged") from exc
+
+
+def load_or_none(path=None):
+    """For the running application: the model check is optional, a damaged file must not stop the collector."""
+    try:
+        return load(path)
+    except HistoryError as exc:
+        log.error("%s; the model check page is switched off", exc)
+        return None
 
 
 def open_assessed(path=None):

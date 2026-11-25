@@ -7,7 +7,8 @@ NAMES = {"baseline": "Simple rule (baseline)", "iforest": "Isolation Forest", "l
 
 
 def day_name(day, year=False):
-    return datetime.fromtimestamp(day * 86400, timezone.utc).strftime("%-d %b %Y" if year else "%-d %b")
+    d = datetime.fromtimestamp(day * 86400, timezone.utc)
+    return f"{d.day} {d:%b %Y}" if year else f"{d.day} {d:%b}"
 
 
 def iso(day):

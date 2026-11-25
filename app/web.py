@@ -12,6 +12,7 @@ from analysis import features
 from . import charts, config, history, live_db, queries
 from .signs import SIGNS, signs
 
+
 def choice(value, allowed, name):
     if value not in allowed:
         abort(400, f"{name} must be one of: {', '.join(allowed)}")

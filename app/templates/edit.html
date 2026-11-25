@@ -16,6 +16,6 @@
 <p class="note">Stored separately from the tag outcome and never used to train or evaluate the models. Tag outcome: {{ (row.label or 'not checked yet (48-54 h after the edit)') if judged else 'shown after your judgement' }}.</p>
 {% if judged %}<ul class="plain">{% for j in judgements %}<li>{{ j.judgement|replace('_', ' ') }}, {{ j.judged_at|utc }}</li>{% endfor %}</ul>{% endif %}</section>
 <section class="card"><h2>Features at receipt</h2><div class="wrap"><table><tbody>
-{% for k in ('editor_category','edits_24h','edits_7d','pages_7d','prev_cluster','prior_tag_share','size_delta','size_rel','win_dev') %}<tr><th>{{ k }}</th><td class="n">{% set v = features[k] %}{{ 'not available' if v is none else '%.3f'|format(v) if v is float else v }}</td></tr>{% endfor %}
+{% for k in ('editor_category','edits_24h','edits_7d','pages_7d','prev_cluster','prior_tag_share','size_delta','size_rel','win_dev') %}<tr><th>{{ k }}</th><td class="n">{% set v = features[k] %}{{ 'not available' if v is none else '%.4g'|format(v) if v is float else v }}</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endblock %}
