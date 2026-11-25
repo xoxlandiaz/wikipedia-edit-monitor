@@ -539,11 +539,16 @@ def test_command_line(builder, tmp_path, monkeypatch, capsys):
         with pytest.raises(SystemExit, match="q2.json is missing"):
             run_cli(command, "--through", "test", *common)
     assert build.info(table)["parts"] == "train,validation"
-    (tmp_path / "q2.json").write_text("{}")
+    (tmp_path / "q2.json").write_text("{}")             # any file of that name is not enough
+    with pytest.raises(SystemExit, match="does not belong"):
+        run_cli("features", "--through", "test", *common)
+    checked = []
+    monkeypatch.setattr(cli.q2, "check_record", lambda out, record: checked.append(record))
     before = table.read_bytes()
     assert run_cli("features", "--through", "test", *common) == 0
     assert table.read_bytes() == before
     assert build.info(tmp_path / "features_through_test.sqlite")["parts"] == "train,validation,test"
+    assert checked == [{}]
     conn = sqlite3.connect(table)
     conn.execute("UPDATE build_info SET value = 'old' WHERE key = 'lagged_models_sha256'")
     conn.commit(), conn.close()

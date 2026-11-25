@@ -31,6 +31,7 @@ X = list(editor_days.FEATURES)
 SOURCE_DIR = "q1_source"        # copy of the package as it was when Q1 was frozen
 # code that decides the test result; must be unchanged since the freeze
 FROZEN_CODE = ("clustering.py", "editor_days.py", "evaluation.py", "labels.py", "split.py")
+NOT_FROZEN = ("audit.py",)      # cannot change a feature, a score or a result
 FROZEN_FUNCTIONS = ("matrix", "outcome_frame", "evaluate")      # of this file, which also holds the guards
 
 
@@ -162,6 +163,12 @@ def file_hashes(folder=Path(__file__).parent):
     return {p.name: db.sha256(p) for p in sorted(Path(folder).glob("*.py"))}
 
 
+def changed_files(then, package=Path(__file__).parent):
+    """Files that differ from their hash in `then`; files added later are allowed."""
+    current = file_hashes(package)
+    return [f for f, h in then.items() if f not in NOT_FROZEN and current.get(f) != h]
+
+
 def functions(path):
     """{name: code} of the top-level functions of a file, without comments and layout."""
     tree = ast.parse(Path(path).read_text(encoding="utf-8"))
@@ -265,6 +272,9 @@ def frozen_for_test(conn, out):
     lagged = out / "lagged_models.joblib"
     if not lagged.exists() or q2.get("lagged_models_file_sha256") != db.sha256(lagged):
         raise SystemExit("q2.json was not frozen on these lagged-cluster models")
+    changed = changed_files(q2.get("source_files_sha256", {"q2 sources": ""}))
+    if changed:
+        raise SystemExit("changed since Q2 was frozen: " + ", ".join(changed))
     if source_sha256(out / SOURCE_DIR) != record["source_sha256"]:
         raise SystemExit(f"{out / SOURCE_DIR} is not the source Q1 was frozen with")
     if record["dataset_sha256"] != config.DB_SHA256:

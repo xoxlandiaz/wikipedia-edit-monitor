@@ -1,12 +1,15 @@
 """Write the feature table (SQLite) by replaying stored edits in receipt order."""
+import hashlib
+import json
 import os
 import random
 import sqlite3
+from contextlib import closing
 import time
 from itertools import batched
 from pathlib import Path
 
-from . import config, features, split
+from . import config, features, q1, split
 
 COLUMNS = features.META + features.FEATURES
 TEXT = {"wiki", "part", "editor_category", "prev_cluster"}
@@ -28,7 +31,8 @@ def build(conn, out_path, parts, models, wikis=config.WIKIS, report=print, datas
     out.execute("CREATE TABLE build_info (key TEXT PRIMARY KEY, value TEXT)")
     out.executemany("INSERT INTO build_info VALUES (?, ?)",
                     [("parts", ",".join(parts)), ("dataset_sha256", dataset_sha256),
-                     ("lagged_models_sha256", models_sha256)])
+                     ("lagged_models_sha256", models_sha256),
+                     ("source_files_sha256", json.dumps(q1.file_hashes()))])
     insert = f"INSERT INTO features VALUES ({', '.join('?' * len(COLUMNS))})"
     for wiki in wikis:
         t, n = time.time(), 0
@@ -53,7 +57,24 @@ def info(features_path):
         table.close()
 
 
-def compare(conn, features_path, sample, models, seed=20261124):
+def content_sha256(features_path, parts):
+    """Hash of all rows of the given parts, independent of the file layout and of other parts."""
+    digest = hashlib.sha256()
+    with closing(sqlite3.connect(f"{Path(features_path).resolve().as_uri()}?mode=ro", uri=True)) as table:
+        for part in parts:
+            for row in table.execute(f"SELECT {', '.join(COLUMNS)} FROM features WHERE part = ? ORDER BY wiki, rev_id",
+                                     (part,)):
+                digest.update(repr(row).encode())
+    return digest.hexdigest()
+
+
+def made_by(features_path, hashes):
+    """Whether the table was built by the code with these file hashes."""
+    then = json.loads(info(features_path).get("source_files_sha256") or "{}")
+    return all(then.get(f) == h for f, h in hashes.items() if f not in q1.NOT_FROZEN)
+
+
+def compare(conn, features_path, sample, models, seed=20261124, sample_part=None):
     """Check the row set against plain SQL and a random sample against the SQL reference.
 
     Returns (checked, differences)."""
@@ -72,8 +93,9 @@ def compare(conn, features_path, sample, models, seed=20261124):
             found = {r[0] for r in table.execute(
                 "SELECT rev_id FROM features WHERE wiki = ? AND part = ?", (wiki, part))}
             differences += [(wiki, r, "row set", r in found, r in expected) for r in sorted(expected ^ found)]
-    top = table.execute("SELECT MAX(rowid) FROM features").fetchone()[0] or 0
-    for rowid in sorted(rng.sample(range(1, top + 1), min(sample, top))):
+    rowids = [r[0] for r in table.execute("SELECT rowid FROM features WHERE ? IS NULL OR part = ?",
+                                          (sample_part, sample_part))]
+    for rowid in sorted(rng.sample(rowids, min(sample, len(rowids)))):
         row = table.execute("SELECT * FROM features WHERE rowid = ?", (rowid,)).fetchone()
         ref = features.as_of(conn, row["wiki"], row["rev_id"], models)
         checked += 1

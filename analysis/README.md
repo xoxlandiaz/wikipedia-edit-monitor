@@ -104,3 +104,73 @@ evaluated once, after Q1 and Q2 are frozen.
   its own English subsample (the frozen model uses the one fixed sample), so its ARI includes that variation.
 - eta squared and NMI refer to the edit-level tag indicator, definite labels only; `unknown` as not
   observed is the sensitivity run. Intervals: 1,000 paired bootstrap draws of editors.
+
+## Q2: live ranking of edits
+
+`.venv/bin/python -m analysis.q2` fits every setting on the training edits, ranks all eligible validation edits
+and only then reads the validation outcomes; it writes `q2_draft.json`, `q2.md` and `q2_models.joblib`.
+`--freeze` turns the reviewed draft into `q2.json`, `features --through test` then becomes possible, and
+`--final-test` evaluates the test days once. Every daily top k is a **retrospective evaluation of stored
+receipt-time scores**. The outcome is "tag observed at the first successful check between 48 and 54 hours"; it is
+not vandalism, and on Russian Wikipedia it is a lower bound of reverts.
+
+Fixed on 2026-11-25 in code, before any validation outcome was read for Q2 (the Q1 validation tag shares by
+category and cluster, 24 Nov, were known by then and may have informed the baseline signs):
+
+- **Eligible**: every edit not known as a bot at `t_r`. Each wiki is its own stratum.
+- **Budget**: k = min(100, ceil(5 % of the day's eligible scored edits)). The plan counts labelled edits;
+  clarification 3 of the approval makes the budget independent of label availability. On these volumes k is 100.
+- **Day**: UTC day of `event_ts`. **Equal scores**: pseudo-random order by SHA-256 of seed, wiki and revision, the
+  same for every method; `tie-averaged` precision is expected tagged / expected definite over all orders.
+- **Unknown outcomes** keep their place and are never replaced. Precision@k = tagged / definite in the top k;
+  also reported: every unknown as not observed, every unknown as tagged, and the coverage.
+- **Threshold baseline**: number of signs (0-5): account not known to be permanent; at most *a* edits in 7 days;
+  at least the share *r* of the page removed; no edit summary; at least the share *c* of the editor's already
+  labelled edits tagged. Grid: a in 0, 2, 10; r in 0.05, 0.2, 0.5; c in 0.02, 0.1, 0.3. It encodes the direction
+  of risk, which the unsupervised detectors do not know. It has 27 settings against 6 and 3, so it gets the most
+  validation optimism; its PR-AUC has only six steps, which works against it.
+- **Isolation Forest**: 300 trees, `max_samples` 256, 1024, 4096, `max_features` 0.5, 1.0, all training edits.
+- **LOF** (`novelty=True`): `n_neighbors` 20, 50, 100; English on a fixed random sample of 20,000 training edits,
+  Russian on all 80,428.
+- **Choice**: highest validation PR-AUC (definite outcomes) per wiki and method. The validation results are
+  therefore optimistic; only the test days compare the methods fairly.
+- **Design matrix** (`q2_design.py`): 13 numeric columns standardised on training data (sizes, counts and windows
+  on a log scale, hour as sine and cosine), 4 indicators, category (`unknown` and IP as `other`) and `prev_cluster`
+  one-hot and not scaled. A missing `prior_tag_share` is 0 with the indicator `no_prior_label`; windows missing in
+  the first collection hours take the training median.
+- **Intervals**: day-block bootstrap of the mean over days, all n^n resamples enumerated. Four days give only 35
+  different resamples, so intervals are coarse, and too narrow: in a simulation by the reviewer (normal data, no
+  difference) they covered about 80 % instead of 95 %, and the lower end lay above zero in 10 % of runs.
+- **Seeds**: five seeds of Isolation Forest and of the English LOF subsample, a declared secondary output of
+  validation and test. 20261126 was fixed first and is the main model whatever the others show.
+- **Robustness** (never used to choose): training rows with a complete 7-day history only, without
+  `prev_cluster`, without edits whose window context contains backfilled receipts.
+- **Resources**: the draft took 3.5 minutes on 10 cores (`n_jobs=-1`) with other work running, 3.2 GB maximum resident
+  memory and 4.5 GB peak footprint (macOS), measured once.
+- **Availability**: `available_at` is the last `checked_at` of a validation label used for the choice.
+
+Added on 2026-11-25 after the validation results and before any test outcome, because the independent review
+asked for it; the chosen settings were not touched:
+
+- **Verdict rule for the test**: a method is called `above` or `below` the baseline only if the interval of the
+  paired difference excludes zero both for the fixed order of equal scores and for the tie-averaged precision;
+  otherwise `no difference shown`. `robust_to_unknown` states whether this still holds in the case least
+  favourable to the verdict (all unknown outcomes counted as tagged for one method and as not observed for the
+  other), again for both the fixed and the averaged order of equal scores.
+- **Stored for the report**: reasons of the unknown outcomes inside the top k, precision@1..100, PR-curve points,
+  and the scores and ranks of all eligible test edits (`q2_test_scores.sqlite`). Joining these with the outcomes
+  later is presentation only, never another choice. In precision@1..100 a day whose first edits are all unknown is
+  left out until its first definite edit; PR-curve points are evenly spaced in recall, so few describe the top k.
+- **Order on the test**: features, scores and rankings are written before outcomes are joined to rankings. The
+  features themselves contain labels of earlier edits once recorded before `t_r`, as the approved scope allows.
+- **Checks before the first test outcome**: model, Q1 and lagged files, unchanged code and library versions, the
+  validation rankings reproduced, training and validation rows of the through-test table equal to the frozen ones
+  (`features_content_sha256`), that table made by the frozen code, its test rows complete (plain SQL) with a sample
+  of 200 equal to the SQL reference, all four days present, every test edit with a label row.
+- Code for later questions goes into new modules; editing any file frozen with Q2 (all but `audit.py`) blocks the
+  test evaluation of Q1 and Q2. `data/analysis/q2_source/` keeps the frozen sources.
+
+Limits to state with the results: training edits are a cold start (36-38 % have a complete 7-day history against
+100 % in validation; 38 % against 20 % have no labelled earlier edit on English, 31 % against 13 % on Russian), so
+the detectors partly score collection age. Baseline ranks inside a tie are arbitrary. On 4 Nov about three hours
+of outcomes are missing.
