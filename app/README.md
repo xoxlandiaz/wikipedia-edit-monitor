@@ -56,7 +56,9 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
 
 ## Choices
 
-* **Default score is the baseline.** On the validation days neither Isolation Forest nor LOF was better than it
+* **Default score is the baseline.** On the test days its mean precision@100 was 0.557 (enwiki) and 0.233 (ruwiki),
+  Isolation Forest 0.492 and 0.131, LOF 0.149 and 0.048 (`docs/test_results.md`, also for the verdict rule and the
+  seeds). On the validation days neither Isolation Forest nor LOF was better than it
   (precision@100, baseline / Isolation Forest / LOF: enwiki 0.612 / 0.390 / 0.191, ruwiki 0.291 / 0.127 / 0.038;
   validation, not a test result); both can be selected for comparison. The baseline has only six values, so edits with equal
   scores are ordered newest first.
@@ -66,7 +68,9 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
 * **Judgements** go to `patroller_judgements` only; they are not labels and never reach the models.
 * **Model availability.** `models.available_at` is the later of the last validation label used to choose the settings
   and the moment the file was made. Edits received before it are never scored, so a replacement file does not rescore
-  the past. The queue shows the scores of the current file only. `models.fitted_at` is the time of the Q2 draft.
+  the past. The queue shows the scores of the current file only. `models.fitted_at` is the time of the Q2 draft. The file was
+  made from the draft of 2026-11-25; the freeze kept the identical models (`q2_models_file_sha256`), so only its record
+  changed to `frozen`.
 * **Deviation from the plan:** the plan says `scored_at = t_r`. Here `scored_at` is the real time, a few seconds later;
   the features are still those dated before `t_r`.
 * **Judgement before outcome.** The tag outcome of an edit is shown only after this session has judged it. Only edits
@@ -78,10 +82,10 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
 
 ## Limitations
 
-* The models are drafts: Q2 is not frozen and has not been tested. Pages and `models.notes` say so.
+* The models were frozen on 2026-11-25 and tested once on 15-18 November; they are not updated (`docs/test_results.md`).
 * Cold start: a new database has no history. Window features need 1 h (deviation 25 h), editor history 7 days, earlier
   tag shares 48 h. Until then most editors look new and scores are less reliable; the queue shows a warning.
-* The models were trained on 23 Oct - 1 Nov 2026 and are not updated.
+* They were trained on 23 Oct - 1 Nov 2026.
 * A score is stored a few seconds after receipt. An account check or label dated before receipt but committed after
   scoring is not seen by the score. This can only concern an editor's later edits within those seconds. The edit page
   recomputes the features and could then differ from the stored score.

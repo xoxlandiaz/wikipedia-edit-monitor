@@ -6,7 +6,9 @@
 3. `--final-test`: once; scores and rankings of the test days are written before any test outcome is read.
 
 The validation results are optimistic, because the settings are chosen on the same days. Every daily top k is
-a retrospective evaluation of stored receipt-time scores.
+a retrospective evaluation of receipt-time scores: they are not scores that were computed while collecting, but are
+computed afterwards by replaying the stored edits, each from what was recorded before its receipt, and are stored
+before any outcome is joined to them.
 """
 import argparse
 import hashlib
@@ -337,7 +339,8 @@ def ready_for_test(conn, out):
 
 
 def write_scores(path, record, scored):
-    """Receipt-time scores of all eligible test edits; columns as in wikimon/schema.sql, plus day, rank and k."""
+    """Replayed receipt-time scores of all eligible test edits (`scored_at` is t_r, not the time of computation); columns
+    as in wikimon/schema.sql, plus day, rank and k."""
     path.unlink(missing_ok=True)
     fitted = datetime.fromisoformat(record["drafted_at"]).timestamp()
     with closing(sqlite3.connect(path)) as conn, conn:
@@ -351,7 +354,8 @@ def write_scores(path, record, scored):
                 version = f"q2-{wiki}-{m}-{record['models_file_sha256'][:12]}"
                 conn.execute("INSERT INTO models VALUES (?, ?, ?, ?, ?, ?)", (
                     version, wiki, fitted, record["wikis"][wiki]["labels"]["last_checked_at"], split.TRAIN.end,
-                    "fitted retrospectively; available_at is the last validation label used for the choice"))
+                    "fitted and scored retrospectively by replay; scored_at is t_r; available_at is the last "
+                    "validation label used for the choice"))
                 conn.executemany("INSERT INTO edit_scores VALUES (?, ?, ?, ?, ?, ?, ?, ?)", zip(
                     [wiki] * len(r), r["rev_id"].tolist(), [version] * len(r), r["score"].tolist(),
                     r["rev_id"].map(t_r).tolist(), r["day"].tolist(), r["rank"].tolist(), r["k"].tolist(), strict=True))
