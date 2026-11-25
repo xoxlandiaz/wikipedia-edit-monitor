@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% import "parts.html" as ui %}
+{% block title %}Model check{% endblock %}
+{% block body %}
+<div><h1>How good are the models on days they had never seen?</h1>
+<p class="lead">Each historical edit was scored only from what was known when it was received. The 100 highest scores of a day are what a patroller would have reviewed; the outcome became known two days later.</p></div>
+{% if past is none %}<p class="warn">The file with the historical days is missing. Make it with <code>python -m app build-history</code>.</p>{% else %}
+<section class="card" aria-label="Time line"><h2>What the models saw, and what they did not</h2>
+<div class="timeline">{% for key, days, name, text in timeline %}<div style="flex:{{ days }}"><b class="t-{{ key }}"></b><span><strong>{{ name }}</strong> <small>{{ text }}</small></span></div>{% endfor %}</div>
+<p class="note">Frozen models: nothing was refitted or changed after 8 November's labels. The four test days are the main result. The six days before them are an additional check, decided after the test was read and kept apart from it.</p></section>
+<nav class="controls" aria-label="Choose what to show">
+<div class="group"><span>Wiki</span><div class="seg">{% for w in wikis %}<a href="{{ url_for('results', wiki=w, day=day_text, method=method) }}"{{ ' aria-current=true'|safe if w == wiki }}>{{ {'enwiki': 'English', 'ruwiki': 'Russian'}[w] }}</a>{% endfor %}</div></div>
+<div class="group"><span>Ranked by</span><div class="seg">{% for m in methods %}<a href="{{ url_for('results', wiki=wiki, day=day_text, method=m) }}"{{ ' aria-current=true'|safe if m == method }}>{{ names[m] }}</a>{% endfor %}</div></div>
+{% for p, text in (('unseen', 'Additional check, November'), ('test', 'Test, November')) %}<div class="group"><span>{{ text }}</span><div class="seg">{% for d in past.days if past.period[d] == p %}<a href="{{ url_for('results', wiki=wiki, day=iso(d), method=method) }}"{{ ' aria-current=true'|safe if d == day }}>{{ iso(d)[8:]|int }}</a>{% endfor %}</div></div>{% endfor %}
+</nav>
+<div class="tiles">
+<div class="tile hero"><span>Tagged edits among the first {{ now.k }}, {{ day_name }}</span><b>{{ own.tagged }}</b><small>{{ names[method] }}{% if own.unknown %}; {{ own.unknown }} more have no known outcome{% endif %}</small></div>
+<div class="tile"><span>A random choice of {{ now.k }}</span><b>{{ '%.1f'|format(now.k * now.base_rate) }}</b><small>expected, at {{ '%.1f'|format(100 * now.base_rate) }} % tagged that day</small></div>
+<div class="tile"><span>Better than random</span><b>{{ '%.1f'|format(own.precision / now.base_rate) if now.base_rate else '-' }}×</b><small>among edits with a known outcome</small></div>
+<div class="tile"><span>Edits scored that day</span><b>{{ '{:,}'.format(now.eligible) }}</b><small>{{ '{:,}'.format(now.outcomes.tag_observed) }} tagged; {{ '%.1f'|format(100 * own.tagged / now.outcomes.tag_observed) if now.outcomes.tag_observed else '-' }} % of them are in this list</small></div>
+</div>
+<section class="card"><h2>The {{ now.k }} edits to review first</h2><p class="note">In review order, from the highest score. Open a cell for the diff on Wikipedia.</p>
+<div class="cells">{% for r in rows %}<a{% if r.state == "unknown" %} aria-disabled="true"{% endif %} class="{{ 'hit ' ~ method if r.state == 'tag_observed' else 'unknown' if r.state == 'unknown' else '' }}"{% if r.title %} href="{{ diff_url(r) }}" rel="noopener noreferrer"{% else %} tabindex="0"{% endif %} data-tip="{{ r.rank }}. {{ (r.title or 'page not available')|replace('\n', ' ')|replace('\t', ' ') }}&#10;&#9;{{ {'tag_observed': 'tagged', 'tag_not_observed': 'not tagged', 'unknown': 'unknown'}[r.state] }}&#9;score {{ '%.3f'|format(r.score) }}, {{ r.category }}" aria-label="{{ r.rank }}: {{ {'tag_observed': 'tagged', 'tag_not_observed': 'not tagged', 'unknown': 'unknown outcome'}[r.state] }}">{{ '✓' if r.state == 'tag_observed' else '?' if r.state == 'unknown' else '' }}</a>{% endfor %}</div>
+<div class="legend"><span><i class="box b-{{ method }}"></i>✓ revert tag observed</span><span><i class="box b-empty"></i>tag not observed</span><span><i class="box b-unknown"></i>? outcome unknown</span></div></section>
+<section class="card"><h2>Share of the daily top {{ now.k }} that was tagged, {{ {'enwiki': 'English', 'ruwiki': 'Russian'}[wiki] }} Wikipedia</h2>
+<p class="note">Edits with an unknown outcome are left out of the share. Click a day to open it.</p>
+<div class="legend">{% for m in methods %}<span><i class="b-{{ m }}"></i>{{ names[m] }}</span>{% endfor %}<span><i class="b-random"></i>{{ names.random }}</span></div>
+<div class="wrap"><svg class="chart" viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="Line chart; the same numbers are in the table below">
+{% for d in c.days if d.day == day %}<rect class="band" x="{{ d.x }}" y="{{ c.top }}" width="{{ c.band }}" height="{{ c.bottom - c.top }}"/>{% endfor %}
+{% for v, y in c.ticks %}<line class="{{ 'base' if v == 0 else 'grid' }}" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ y }}" y2="{{ y }}"/><text class="tick" x="{{ c.left - 8 }}" y="{{ y + 4 }}" text-anchor="end">{{ '%d'|format(100 * v + 0.5) }} %</text>{% endfor %}
+{% for d in c.days %}<text class="{{ 'strong' if d.day == day }}" x="{{ d.mid }}" y="{{ c.bottom + 18 }}" text-anchor="middle">{{ d.name.split(' ')[0] }}</text>{% endfor %}
+<text x="{{ c.days[0].x }}" y="{{ c.h - 4 }}">additional check, November</text><text x="{{ (c.days|selectattr('period', 'equalto', 'test')|first).x }}" y="{{ c.h - 4 }}">test, November</text>
+{% for m in ('random', 'lof', 'iforest', 'baseline') %}<path class="l-{{ m }}" d="{{ c.paths[m] }}"/>{% for x, y in c.points[m] %}{% if m != 'random' %}<circle class="f-{{ m }}" cx="{{ x }}" cy="{{ y }}" r="4.5"/>{% endif %}{% endfor %}{% endfor %}
+{% for y, m in c.labels %}<text x="{{ c.end }}" y="{{ y + 4 }}">{{ {'baseline': 'Simple rule', 'random': 'Random'}.get(m, names[m]) }}</text>{% endfor %}
+{% for d in c.days %}{% set i = loop.index0 %}<a href="{{ url_for('results', wiki=wiki, day=iso(d.day), method=method) }}" aria-label="{{ d.name }}" data-tip="{{ d.name }}{% for m in ('baseline', 'iforest', 'lof', 'random') %}&#10;{{ m }}&#9;{{ '%.1f'|format(100 * c.daily[m][i]) }} %&#9;{{ names[m] }}{% endfor %}"><rect class="hit" x="{{ d.x }}" y="{{ c.top }}" width="{{ c.band }}" height="{{ c.h - c.top }}"/></a>{% endfor %}
+</svg></div>
+<details><summary>The numbers as a table</summary><div class="wrap"><table><thead><tr><th>Day</th><th>Part</th>{% for m in methods %}<th class="n">{{ names[m] }}</th>{% endfor %}<th class="n">Random</th></tr></thead><tbody>
+{% for d in c.days %}{% set i = loop.index0 %}<tr><td class="nowrap">{{ d.name }}</td><td>{{ 'test' if d.period == 'test' else 'additional' }}</td>{% for m in methods %}<td class="n">{{ '%.1f'|format(100 * c.daily[m][i]) }} %{% set u = past.by[wiki, d.day].methods[m].unknown %}{% if u %} <small class="note">({{ u }} unknown)</small>{% endif %}</td>{% endfor %}<td class="n">{{ '%.1f'|format(100 * c.daily.random[i]) }} %</td></tr>{% endfor %}</tbody></table></div></details></section>
+<section class="card"><h2>Result, {{ {'enwiki': 'English', 'ruwiki': 'Russian'}[wiki] }} Wikipedia</h2>
+<p class="note">Mean of the daily shares with 95 % intervals from resampling whole days. Four and six days are few, so the intervals are coarse and too narrow. The two parts are not combined.</p>
+<div class="wrap"><table><thead><tr><th>Method</th><th class="n">Test, 15-18 Nov</th><th>Against the rule</th><th class="n">Additional, 9-14 Nov</th><th>Against the rule</th></tr></thead><tbody>
+{% for m in methods %}<tr><th scope="row"><i class="box b-{{ m }}" style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px"></i>{{ names[m] }}</th>
+{% for p in ('test', 'unseen') %}{% set s = past.summary[p].wikis[wiki].methods[m] %}<td class="n nowrap">{{ '%.1f'|format(100 * s.precision.mean) }} % <small class="note">({{ '%.1f'|format(100 * s.precision.ci[0]) }}-{{ '%.1f'|format(100 * s.precision.ci[1]) }})</small></td><td>{% if m == 'baseline' %}-{% else %}{{ ui.verdict(s.verdict) }}{% if s.verdict != 'no difference shown' and not s.robust %} <small class="note">not if the unknown outcomes all favour it</small>{% endif %}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<h3>Does it depend on chance?</h3>
+<ul class="plain">{% for m in ('iforest', 'lof') %}{% for p, text in (('test', 'test'), ('unseen', 'additional')) %}{% set s = past.summary[p].wikis[wiki].seeds[m] %}{% if s|length > 1 %}<li>{{ names[m] }}, {{ text }}: five random seeds give {% for v, _ in s %}{{ '%.1f'|format(100 * v) }}{{ ', ' if not loop.last }}{% endfor %} %. The first one was fixed beforehand; {{ s|map(attribute=1)|select('equalto', 'below')|list|length }} of 5 are worse than the rule.</li>{% endif %}{% endfor %}{% endfor %}</ul></section>
+<section class="card"><h2>The list in full</h2><details><summary>Show all {{ now.k }} edits</summary><p class="note">Five dots: the warning signs of the simple rule that were present at receipt.</p>
+<div class="wrap"><table><thead><tr><th class="n">#</th><th>Page</th><th>Outcome</th><th>Signs</th><th class="n">Score</th><th>Account</th><th class="n">Size</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="n">{{ r.rank }}</td><td class="name">{% if r.title %}<a href="{{ diff_url(r) }}" rel="noopener noreferrer">{{ r.title }}</a>{% else %}<span class="note">page not available</span>{% endif %}{{ ' (new page)' if r.is_new }}</td><td>{{ ui.outcome(r.state) }}</td><td>{{ ui.pips(r.signs, sign_texts) }}</td><td class="n">{{ '%d'|format(r.score) if method == 'baseline' else '%.3f'|format(r.score) }}</td><td>{{ r.category }}</td><td class="n">{{ '%+d'|format(r.delta) }}</td></tr>{% endfor %}</tbody></table></div></details></section>
+<section class="card"><h2>How to read this</h2><ul class="plain">
+<li>"Tagged" means the revert tag was observed at the first successful check between 48 and 54 hours after the edit. It is not a judgement of the editor, and an edit without the tag may still have been reverted later, above all on Russian Wikipedia.</li>
+<li>The list was fixed before any outcome was read. Unknown edits keep their place and are not replaced.</li>
+<li>The scores were computed by replaying the stored edits, not while they were collected.</li>
+<li>Most edits with an unknown outcome belong to pages that were deleted since; their titles are left out.</li>
+<li>The account type is the one known at receipt; "pending" means it was not checked yet. Names of editors are not stored.</li>
+<li>Models frozen {{ past.raw.frozen_at[:16]|replace('T', ' ') }} UTC; test evaluated {{ past.summary.test.evaluated_at[:16]|replace('T', ' ') }} UTC; additional days {{ past.summary.unseen.evaluated_at[:16]|replace('T', ' ') }} UTC.</li></ul></section>
+{% endif %}{% endblock %}

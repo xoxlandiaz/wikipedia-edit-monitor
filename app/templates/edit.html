@@ -1,19 +1,21 @@
 {% extends "base.html" %}{% block title %}Edit {{ row.rev_id }}{% endblock %}
 {% block body %}
-<h1>{{ row.title }}</h1>
-<p>{{ row.wiki }}, revision {{ row.rev_id }}, received {{ row.received_ts|utc }}. <a href="{{ diff_url(row) }}" rel="noopener noreferrer">Open the diff on Wikipedia</a></p>
+<div><h1>{{ row.title }}</h1>
+<p class="lead">{{ row.wiki }}, revision {{ row.rev_id }}, received {{ row.received_ts|utc }}. <a href="{{ diff_url(row) }}" rel="noopener noreferrer">Open the diff on Wikipedia</a></p></div>
 {% if row.bot_flag %}<p class="warn">Bot edit: not scored and not in the queue.</p>{% endif %}
-<h2>Scores</h2><table><tbody>{% for m, v in scores.items() %}<tr><th>{{ m }}</th><td class="n">{{ '%.4f'|format(v) if v is not none else 'not scored yet' }}</td></tr>{% endfor %}</tbody></table>
-<h2>Warning signs of the baseline (known when the edit was received)</h2>
-<ul>{% for text, present in signs %}<li>{{ 'YES' if present else 'no' }}: {{ text }}</li>{% endfor %}</ul>
-<h2>Features at receipt</h2><div class="wrap"><table><tbody>
-{% for k in ('editor_category','edits_24h','edits_7d','pages_7d','prev_cluster','prior_tag_share','size_delta','size_rel','win_dev') %}<tr><th>{{ k }}</th><td class="n">{{ features[k] if features[k] is not none else 'not available' }}</td></tr>{% endfor %}
-</tbody></table></div>
-<h2>Your judgement</h2>
+<div class="split">
+<section class="card"><h2>Warning signs of the simple rule</h2><p class="note">Known when the edit was received.</p>
+<ul class="plain">{% for text, present in signs %}<li>{% if present %}<strong>YES: {{ text }}</strong>{% else %}no: {{ text }}{% endif %}</li>{% endfor %}</ul></section>
+<section class="card"><h2>Scores</h2><table><tbody>{% for m, v in scores.items() %}<tr><th>{{ names[m] }}</th><td class="n">{{ '%.4f'|format(v) if v is not none else 'not scored yet' }}</td></tr>{% endfor %}</tbody></table></section>
+</div>
+<section class="card"><h2>Your judgement</h2>
 <form method="post" action="{{ url_for('judge', wiki=row.wiki, rev_id=row.rev_id) }}">
 <input type="hidden" name="csrf" value="{{ csrf }}"><fieldset><legend>After looking at the diff, this edit is</legend>
 {% for o in options %}<label><input type="radio" name="judgement" value="{{ o }}" required> {{ o|replace('_', ' ') }}</label>{% endfor %}
 <button>Store judgement</button></fieldset></form>
 <p class="note">Stored separately from the tag outcome and never used to train or evaluate the models. Tag outcome: {{ (row.label or 'not checked yet (48-54 h after the edit)') if judged else 'shown after your judgement' }}.</p>
-{% if judged %}<ul>{% for j in judgements %}<li>{{ j.judgement|replace('_', ' ') }}, {{ j.judged_at|utc }}</li>{% endfor %}</ul>{% endif %}
+{% if judged %}<ul class="plain">{% for j in judgements %}<li>{{ j.judgement|replace('_', ' ') }}, {{ j.judged_at|utc }}</li>{% endfor %}</ul>{% endif %}</section>
+<section class="card"><h2>Features at receipt</h2><div class="wrap"><table><tbody>
+{% for k in ('editor_category','edits_24h','edits_7d','pages_7d','prev_cluster','prior_tag_share','size_delta','size_rel','win_dev') %}<tr><th>{{ k }}</th><td class="n">{% set v = features[k] %}{{ 'not available' if v is none else '%.3f'|format(v) if v is float else v }}</td></tr>{% endfor %}
+</tbody></table></div></section>
 {% endblock %}
