@@ -9,6 +9,12 @@ from pathlib import Path
 from . import bundle, collecting, config, live_db, scoring
 
 
+def handle_stop_signals(handler):
+    """Ctrl+C and `kill` do the same, also in a process started in the background, where Ctrl+C is ignored."""
+    for s in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(s, handler)
+
+
 def minutes(value):
     number = float(value)
     if not 0 < number <= 60 * 24 * 7:
@@ -31,21 +37,20 @@ def serve(args, models, key=None):
     if key is not None:
         runner = collecting.Runner(args.db, key, state)
         threads.append(threading.Thread(target=runner.run, name="collector", daemon=True))
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
-    if signal.getsignal(signal.SIGINT) is signal.SIG_IGN:           # started in the background
-        signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         for t in threads:
             t.start()
         print(f"open http://127.0.0.1:{server.server_port}  (Ctrl+C stops everything)", flush=True)
         server.serve_forever()                                      # returns on KeyboardInterrupt
     finally:
+        handle_stop_signals(signal.SIG_IGN)     # a second Ctrl+C would lose the collector's session
         print("stopping; the collector closes its session, this may take a minute", flush=True)
         stop.set()
         if runner is not None:
             runner.stop()
         for t in threads:
-            t.join(timeout=collecting.JOIN_S + 10)
+            if t.ident is not None:             # it was started
+                t.join(timeout=collecting.JOIN_S + 10)
 
 
 def score_all(conn, models):
@@ -82,6 +87,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     lock = None
+    handle_stop_signals(signal.default_int_handler)
     try:
         if args.cmd == "build-models":
             print(bundle.build(args.analysis, args.target))
@@ -106,6 +112,8 @@ def main(argv=None):
             serve(args, models, key)
     except (live_db.LiveDbError, bundle.BundleError) as exc:
         sys.exit(str(exc))
+    except KeyboardInterrupt:
+        sys.exit("interrupted")
     finally:
         if lock is not None:
             lock.release()

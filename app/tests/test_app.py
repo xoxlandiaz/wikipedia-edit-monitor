@@ -2,7 +2,9 @@
 import dataclasses
 import hashlib
 import json
+import os
 import re
+import signal
 import socket
 import sqlite3
 import threading
@@ -107,8 +109,76 @@ def test_collector_failure_is_shown_on_the_monitor(live, models):
     live.path.rename(live.path.with_name("gone.sqlite"))
     assert runner_for(live, state).run() == "error"
     live.path.with_name("gone.sqlite").rename(live.path)
-    page = web.create_app(models, live.path, state).test_client().get("/monitor").text
-    assert "The collector stopped: LiveDbError" in page
+    pages = web.create_app(models, live.path, state).test_client()
+    for page in ("/", "/monitor"):
+        assert "The collector stopped: LiveDbError" in pages.get(page).text
+
+
+def test_failed_collector_is_not_shown_as_running_and_stops_its_workers(live, monkeypatch):
+    state = {}
+    runner = runner_for(live, state, ev(10))
+    monkeypatch.setattr(collecting.Collector, "end_session", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
+    assert runner.run() == "error" and "disk full" in state["collector_error"]
+    now = time.time()
+    assert queries.health(live.conn, now)["collector_running"] is True           # the session was not closed
+    assert queries.health(live.conn, now, state)["collector_running"] is False
+    assert runner.collector.stop.is_set()
+
+
+def test_collect_reports_failure(live, monkeypatch):
+    monkeypatch.setattr(collecting.Runner, "run", lambda self, s: self.state.update(collector_error="x") or "error")
+    assert cli.main(["collect", "--db", str(live.path), "--key-file", str(live.key)]) == 1
+    monkeypatch.setattr(collecting.Runner, "run", lambda self, s: "time_limit")
+    assert cli.main(["collect", "--db", str(live.path), "--key-file", str(live.key)]) == 0
+
+
+def test_lock_does_not_depend_on_the_name_of_the_file(live, tmp_path):
+    link = tmp_path / "link.sqlite"
+    link.symlink_to(live.path)
+    lock = collecting.Lock(live.path)
+    with pytest.raises(live_db.LiveDbError, match="already running"):
+        collecting.Lock(link)
+    lock.release()
+
+
+def test_kill_during_init_leaves_nothing_that_blocks_the_next_start(tmp_path, monkeypatch):
+    def killed(path, *_, **__):
+        db.create(path).close()
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(5)
+    args = ["init", "--db", str(tmp_path / "a.sqlite"), "--key-file", str(tmp_path / "k.key")]
+    with monkeypatch.context() as m:
+        m.setattr(live_db, "initialise", killed)
+        with pytest.raises(SystemExit, match="interrupted"):
+            cli.main(args)
+    assert [p.name for p in tmp_path.iterdir()] == ["k.key"]
+
+
+def test_second_interrupt_while_stopping_is_ignored(live, models, monkeypatch):
+    monkeypatch.setattr(bundle, "load", lambda path: models)
+
+    class FakeServer:
+        server_port = 0
+
+        def __init__(self, *_, **__):
+            pass
+
+        def serve_forever(self):
+            os.kill(os.getpid(), signal.SIGINT)
+            time.sleep(5)
+    monkeypatch.setattr("werkzeug.serving.make_server", FakeServer)
+    stopped = []
+
+    def again(self):
+        os.kill(os.getpid(), signal.SIGINT)
+        time.sleep(0.1)
+        stopped.append(1)
+    monkeypatch.setattr(collecting.Runner, "run", lambda self, s=None: None)
+    monkeypatch.setattr(collecting.Runner, "stop", again)
+    with pytest.raises(SystemExit, match="interrupted"):
+        cli.main(["run", "--db", str(live.path), "--key-file", str(live.key)])
+    assert stopped == [1]
+    collecting.Lock(live.path).release()
 
 
 def test_second_collector_is_refused(live, models, monkeypatch, capsys):
@@ -455,7 +525,8 @@ def test_security_headers_and_host(client):
     assert "form-action 'self'" in reply.headers["Content-Security-Policy"]
     assert reply.headers["X-Content-Type-Options"] == "nosniff"
     assert "HttpOnly" in reply.headers["Set-Cookie"] and "SameSite=Lax" in reply.headers["Set-Cookie"]
-    assert client.get("/api/status", headers={"Host": "evil.example"}).status_code == 400
+    for page in ("/", "/api/status"):
+        assert client.get(page, headers={"Host": "evil.example"}).status_code == 400
 
 
 def test_warnings_depend_on_what_was_collected_not_on_the_age_of_the_database(live, models):
@@ -504,6 +575,10 @@ def test_burst_compares_the_last_hour_with_the_day_before(live):
     live.conn.execute("DELETE FROM edits WHERE rev_id = 10")
     assert queries.burst(live.conn, "enwiki", now) is None       # the collector did not run during this time
     live.conn.execute("UPDATE collection_sessions SET started_at = ?, ended_at = ?", (now - 100 * w - 10, now))
+    live.conn.execute("SAVEPOINT asleep")                        # the session ran on, but nothing arrived
+    live.conn.execute("DELETE FROM edits WHERE received_ts < ?", ((current - 10) * w,))
+    assert queries.burst(live.conn, "enwiki", now) is None
+    live.conn.execute("ROLLBACK TO asleep")
     b = queries.burst(live.conn, "enwiki", now)
     assert (b["recent"], b["usual"], b["ratio"], b["burst"]) == (9, 4, 2.0, True)
 
@@ -535,6 +610,20 @@ def test_database_closed_in_the_write_ahead_log_is_refused(live):
     with pytest.raises(live_db.LiveDbError, match="closed"):
         live_db.open_live(live.path)
     other.close()
+
+
+def test_database_caught_in_a_checkpoint_is_read_again(live, monkeypatch):
+    original, left = live_db._read_meta, [1, 1]
+
+    def halfway(path):
+        if left:
+            left.pop()
+            raise sqlite3.DatabaseError("database disk image is malformed")
+        return original(path)
+    monkeypatch.setattr(live_db, "_read_meta", halfway)
+    monkeypatch.setattr(live_db, "_checked", set())
+    live_db.open_live(live.path).close()
+    assert not left
 
 
 def test_missing_or_broken_database_is_explained(tmp_path, models):

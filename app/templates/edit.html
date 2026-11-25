@@ -15,5 +15,5 @@
 {% for o in options %}<label><input type="radio" name="judgement" value="{{ o }}" required> {{ o|replace('_', ' ') }}</label>{% endfor %}
 <button>Store judgement</button></fieldset></form>
 <p class="note">Stored separately from the tag outcome and never used to train or evaluate the models. Tag outcome: {{ (row.label or 'not checked yet (48-54 h after the edit)') if judged else 'shown after your judgement' }}.</p>
-{% if judgements %}<ul>{% for j in judgements %}<li>{{ j.judgement|replace('_', ' ') }}, {{ j.judged_at|utc }}</li>{% endfor %}</ul>{% endif %}
+{% if judged %}<ul>{% for j in judgements %}<li>{{ j.judgement|replace('_', ' ') }}, {{ j.judged_at|utc }}</li>{% endfor %}</ul>{% endif %}
 {% endblock %}

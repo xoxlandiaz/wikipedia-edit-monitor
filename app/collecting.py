@@ -9,7 +9,7 @@ from wikimon.collector import Collector, SetupError, check_database, open_stream
 from wikimon.mwapi import MwApi
 from wikimon.pseudonym import load_key
 
-from . import live_db
+from . import config, live_db
 
 log = logging.getLogger(__name__)
 JOIN_S = 120            # the resolver may be waiting for the API; names it still holds would be lost
@@ -37,6 +37,7 @@ class Lock:
     A transaction on a small SQLite file: works on every system and ends with the process."""
 
     def __init__(self, path):
+        path = Path(path).resolve()                     # one lock per file, whatever it is called
         self.conn = sqlite3.connect(str(path) + ".lock", timeout=0, isolation_level=None, check_same_thread=False)
         try:
             self.conn.execute("BEGIN EXCLUSIVE")
@@ -58,6 +59,8 @@ class Runner:
 
     def run(self, max_seconds=None):
         try:
+            # also the longest time that a silent stream can delay the stop (the collector's default is 90 s)
+            wikimon_config.READ_TIMEOUT_S = config.STREAM_TIMEOUT_S
             conn = live_db.open_live(self.path)
             try:
                 api = self.api or MwApi(wikimon_config.user_agent(db.get_meta(conn, "contact")))
@@ -70,6 +73,8 @@ class Runner:
                     t.join(timeout=JOIN_S)
                 return reason
             finally:
+                if self.collector is not None:
+                    self.collector.stop.set()           # also ends its workers when it failed
                 conn.close()
         except Exception as exc:
             log.exception("collector stopped")

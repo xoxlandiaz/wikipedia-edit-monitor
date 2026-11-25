@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timezone
 
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, SecurityError
 
 from analysis import features
 
@@ -94,6 +94,8 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
     def http_error(exc):
         if request.path.startswith("/api/"):
             return jsonify(error=exc.description), exc.code
+        if isinstance(exc, SecurityError):      # foreign Host: no page can be built for it
+            return "this address is not allowed", exc.code
         return render_template("error.html", code=exc.code, message=exc.description), exc.code
 
     @app.errorhandler(sqlite3.Error)
@@ -109,7 +111,7 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
         wiki, method, hours = queue_args()
         found = queries.queue(conn(), bundle, wiki, method, hours, now=clock())
         return render_template("queue.html", rows=found, wiki=wiki, method=method, hours=hours,
-                               status=queries.health(conn(), clock()), info=bundle.info)
+                               status=queries.health(conn(), clock(), state), info=bundle.info)
 
     @app.get("/edit/<wiki>/<int:rev_id>")
     def edit(wiki, rev_id):

@@ -13,6 +13,7 @@ WIKIS = ("enwiki", "ruwiki")
 JUDGEMENTS = ("harmful", "not_harmful", "unsure")
 MAX_HOURS = 168
 QUEUE_SIZE = 100                                        # the review budget of the plan
+STREAM_TIMEOUT_S = 20                                   # the stream is never silent this long: reconnect, and stop
 SCORE_EVERY_S = 5
 SCORE_BATCH = 500
 PENDING_HOURS = 24                                      # the running scorer looks back this far

@@ -3,7 +3,7 @@
 {% block body %}
 <h1>Collection monitor</h1>
 <p>Collector: <strong>{{ 'running' if s.collector_running else 'not running' }}</strong>. Database started {{ s.collection_start|utc }}; {{ '%.1f'|format(s.history_hours) }} h of the last 168 h were collected. Waiting for a score: {{ s.waiting_for_score }}. Models: {{ s.model_status }}, {{ s.model_digest }}.</p>
-{% if s.state.collector_error %}<p class="warn">The collector stopped: {{ s.state.collector_error }}</p>{% endif %}
+{% if s.collector_error %}<p class="warn">The collector stopped: {{ s.collector_error }}</p>{% endif %}
 {% if s.state.error %}<p class="warn">Scorer problem, retrying: {{ s.state.error }}</p>{% endif %}
 {% if s.state.failed %}<p class="warn">{{ s.state.failed }} edits could not be scored; see the log.</p>{% endif %}
 <h2>Bursts</h2><ul>{% for w, b in s.bursts.items() %}<li>{{ w }}: {% if b is none %}not known: the last 25 h were not fully collected{% else %}{{ 'BURST' if b.burst else 'normal' }}, last hour {{ '%.1f'|format(b.recent) }} edits per 15 min, usually {{ '%.1f'|format(b.usual) }}{% endif %}</li>{% endfor %}</ul>

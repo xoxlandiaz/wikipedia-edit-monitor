@@ -112,7 +112,8 @@ def covered(conn, since, now):
 def burst(conn, wiki, now):
     """Mean of the four closed 15-minute windows against the median of the 96 windows before them.
 
-    None while the collector has not covered these 25 hours (new database, or it was switched off)."""
+    None while the collector has not covered these 25 hours: new database, switched off, or windows without any
+    edit (the computer slept or had no network; both wikis always have edits)."""
     w, closed, norm = analysis_config.WINDOW_S, analysis_config.CLOSED_WINDOWS, analysis_config.NORM_WINDOWS
     current = int(now // w)
     oldest = current - closed - norm
@@ -121,18 +122,22 @@ def burst(conn, wiki, now):
     counts = {i: n for i, n in conn.execute(
         "SELECT CAST(received_ts / ? AS INTEGER), COUNT(*) FROM edits WHERE wiki = ? AND bot_flag = 0 "
         "AND received_ts >= ? AND received_ts < ? GROUP BY 1", (w, wiki, oldest * w, current * w))}
+    if len(counts) < config.MIN_COVERAGE * (closed + norm):
+        return None
     recent = statistics.fmean(counts.get(current - k, 0) for k in range(1, closed + 1))
     usual = statistics.median(counts.get(i, 0) for i in range(oldest, current - closed))
     ratio = (1 + recent) / (1 + usual)
     return {"recent": recent, "usual": usual, "ratio": ratio, "burst": ratio >= config.BURST_RATIO}
 
 
-def health(conn, now):
+def health(conn, now, state=None):
     """What the warnings on the queue page need."""
     sessions = rows(conn, SESSIONS)
     last = sessions[0] if sessions else None
     beat = last and (last["last_heartbeat_at"] or last["started_at"])
-    return {"collector_running": bool(last and last["ended_at"] is None and now - beat < config.STALE_S),
+    error = (state or {}).get("collector_error")
+    return {"collector_error": error, "collector_running": bool(
+                not error and last and last["ended_at"] is None and now - beat < config.STALE_S),
             "history_hours": covered(conn, now - config.HISTORY_HOURS * 3600, now) / 3600,
             "history_complete": covered(conn, now - config.HISTORY_HOURS * 3600, now)
             >= config.MIN_COVERAGE * config.HISTORY_HOURS * 3600, "sessions": sessions}
@@ -145,7 +150,7 @@ def status(conn, bundle, state=None, now=None):
     versions = baseline_versions(bundle)
     waiting = len(pending(conn, bundle, 10_000, now - config.PENDING_HOURS * 3600))
     return {
-        "collection_start": start, **health(conn, now), "gaps": rows(conn, GAPS), "quarantine": rows(conn, QUARANTINE),
+        "collection_start": start, **health(conn, now, state), "gaps": rows(conn, GAPS), "quarantine": rows(conn, QUARANTINE),
         "labels": rows(conn, LABELS), "hourly": rows(conn, HOURLY, (*versions, now - 24 * 3600)),
         "categories": rows(conn, CATEGORIES), "judgements": rows(conn, JUDGEMENTS),
         "score_lag": rows(conn, SCORE_LAG, versions), "waiting_for_score": waiting,
