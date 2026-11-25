@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Review queue{% endblock %}
+{% block body %}
+<h1>Edits to review first: {{ wiki }}</h1>
+{% if not status.collector_running %}<p class="warn">The collector is not running, so no new edits arrive.</p>{% endif %}
+{% if not status.history_complete %}<p class="warn">Only {{ '%.1f'|format(status.history_hours) }} h of the last 168 h were collected. Until 7 days are complete, most editors look new, so scores are less reliable.</p>{% endif %}
+{% if info.status != 'frozen' %}<p class="warn">Draft models: Q2 is not frozen and has not been evaluated on the test days.</p>{% endif %}
+<form class="inline" method="get">
+<label>Wiki <select name="wiki">{% for w in wikis %}<option{{ ' selected' if w == wiki }}>{{ w }}</option>{% endfor %}</select></label>
+<label>Score <select name="method">{% for m in methods %}<option{{ ' selected' if m == method }}>{{ m }}</option>{% endfor %}</select></label>
+<label>Last hours <input name="hours" type="number" min="1" max="168" value="{{ hours }}"></label>
+<button>Show</button></form>
+<p class="note">A high score means "look at this first", not "this is vandalism". Baseline = number of warning signs (0-5); edits with equal scores are ordered newest first. Bots are left out. Page titles come from Wikipedia.</p>
+<div class="wrap"><table><thead><tr><th class="n">#</th><th class="n">Score</th><th>Page</th><th>Editor</th><th class="n">Size</th><th>Received</th><th>Judgement</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="n">{{ loop.index }}</td><td class="n">{{ '%.3f'|format(r.score) }}</td>
+<td><a href="{{ url_for('edit', wiki=r.wiki, rev_id=r.rev_id) }}">{{ r.title }}</a>{{ ' (new page)' if r.edit_type == 'new' }}{{ ' (no summary)' if r.comment_empty }}</td>
+<td>{{ r.category }}</td><td class="n">{{ '%+d'|format(r.delta) }}</td><td>{{ r.received_ts|utc }}</td><td>{{ r.judgement or '-' }}</td></tr>
+{% else %}<tr><td colspan="7">No scored edits in this period.</td></tr>{% endfor %}
+</tbody></table></div>{% endblock %}
