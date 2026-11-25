@@ -6,15 +6,15 @@ label and window counts are computed in two independent ways that must agree:
 * `as_of` is the definition: plain SQL for one edit;
 * `replay` streams all edits of a wiki in receipt order and is used to build the feature table.
 
-The event's own fields, the category rule and the window formula are shared code, covered by tests.
-
-Not included yet: the editor's cluster of the latest completed day (needs the Q1 clustering).
+The lagged editor cluster (`lagged.py`) is looked up in both ways too, with the same fitted models;
+without models both leave it missing (None). The event's own fields, the category rule and the window
+formula are shared code, covered by tests.
 """
 import math
 import statistics
 from collections import Counter, deque
 
-from . import config, db, split
+from . import config, db, lagged, split
 
 FEATURES = (
     "size_delta",        # len_new - len_old (0 for a missing old length)
@@ -23,6 +23,7 @@ FEATURES = (
     "hour_utc",          # fractional hour of event_ts, to be encoded as sine and cosine
     "editor_category",   # as known at t_r; 'pending' until the account check is recorded
     "edits_24h", "edits_7d", "pages_7d",   # the editor's receipts in [t_r - window, t_r)
+    "prev_cluster",      # cluster of the editor's latest completed day, or 'no_history'
     "prior_tag_share",   # tagged share of the editor's definite labels recorded before t_r, or None
     "win_1", "win_2", "win_3", "win_4",    # edits without bot flag; win_1 = last closed window
     "win_dev",           # ln((1 + mean of the four) / (1 + median of the 96 windows before them))
@@ -30,6 +31,7 @@ FEATURES = (
 # Carried along for analysis, not model inputs.
 META = ("wiki", "rev_id", "part", "t_r", "event_ts", "receipt_lag_s", "prior_labelled",
         "history_7d_complete",
+        "prev_cluster_age",  # days between the reference day (lagged.py) and the day of prev_cluster
         "win_late")          # receipts later than 10 minutes in the four closed windows: backfill artefact
 
 _EDIT_COLUMNS = (
@@ -82,7 +84,7 @@ def window_features(count, late, t_r, start):
     return out
 
 
-def as_of(conn, wiki, rev_id):
+def as_of(conn, wiki, rev_id, models=None):
     """Reference implementation: the features of one stored edit at its receipt time."""
     row = conn.execute(f"SELECT {_EDIT_COLUMNS} {_EDIT_FROM} WHERE e.wiki = ? AND e.rev_id = ?",
                        (wiki, rev_id)).fetchone()
@@ -103,6 +105,8 @@ def as_of(conn, wiki, rev_id):
         "WHERE e.wiki = ? AND e.editor_id = ? AND e.received_ts < ? AND l.checked_at < ? "
         "AND l.state <> 'unknown'", (*who, t_r, t_r)).fetchone()
     out["prior_labelled"], out["prior_tag_share"] = n, tagged / n if n else None
+    out["prev_cluster"], out["prev_cluster_age"] = (None, None) if models is None else (
+        lagged.lagged_cluster_sql(conn, models, wiki, row["editor_id"], row["event_ts"], t_r))
     current = int(t_r // config.WINDOW_S)
     span = config.CLOSED_WINDOWS + config.NORM_WINDOWS
     counts = {i: (n, late) for i, n, late in conn.execute(
@@ -116,16 +120,21 @@ def as_of(conn, wiki, rev_id):
 
 
 class _Editor:
-    __slots__ = ("short", "long", "pages", "labelled", "tagged")
+    __slots__ = ("short", "long", "pages", "labelled", "tagged", "days")
 
     def __init__(self):
         self.short, self.long, self.pages = deque(), deque(), Counter()
         self.labelled = self.tagged = 0
+        self.days = {}
 
-    def add(self, t, page):
+    def add(self, row):
+        t, page = row["received_ts"], row["page_key"]
         self.short.append(t)
         self.long.append((t, page))
         self.pages[page] += 1
+        day = int(row["event_ts"] // config.DAY_S)
+        if not row["bot_flag"] and day >= lagged.FIRST_DAY:
+            self.days.setdefault(day, lagged.DaySummary()).add(row)
 
     def expire(self, t_r):
         while self.short and self.short[0] < t_r - config.HISTORY_SHORT_S:
@@ -137,7 +146,7 @@ class _Editor:
                 del self.pages[page]
 
 
-def replay(conn, wiki, parts):
+def replay(conn, wiki, parts, models=None):
     """Yield the features of every eligible edit (not known as a bot at t_r) of the given parts."""
     end = max(split.PARTS[p].end for p in parts)
     last = conn.execute("SELECT MAX(received_ts) FROM edits WHERE wiki = ? AND event_ts < ?",
@@ -167,7 +176,7 @@ def replay(conn, wiki, parts):
         t_r = row["received_ts"]
         if waiting and waiting[0]["received_ts"] < t_r:    # edits with equal t_r do not see each other
             for w in waiting:
-                editor(w["editor_id"]).add(w["received_ts"], w["page_key"])
+                editor(w["editor_id"]).add(w)
                 if not w["bot_flag"]:
                     i = int(w["received_ts"] // config.WINDOW_S)
                     windows[i] += 1
@@ -188,6 +197,8 @@ def replay(conn, wiki, parts):
         state.expire(t_r)
         out["edits_24h"], out["edits_7d"] = len(state.short), len(state.long)
         out["pages_7d"] = len(state.pages)
+        out["prev_cluster"], out["prev_cluster_age"] = (None, None) if models is None else (
+            lagged.lagged_cluster(state.days, models, wiki, row["event_ts"], t_r))
         out["prior_labelled"] = state.labelled
         out["prior_tag_share"] = state.tagged / state.labelled if state.labelled else None
         if cached_window != int(t_r // config.WINDOW_S):

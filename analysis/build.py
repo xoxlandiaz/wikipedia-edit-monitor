@@ -9,13 +9,14 @@ from pathlib import Path
 from . import config, features, split
 
 COLUMNS = features.META + features.FEATURES
-TEXT = {"wiki", "part", "editor_category"}
+TEXT = {"wiki", "part", "editor_category", "prev_cluster"}
 INTEGER = {"rev_id", "prior_labelled", "history_7d_complete", "size_delta", "is_new", "is_minor",
            "empty_comment", "edits_24h", "edits_7d", "pages_7d", "win_1", "win_2", "win_3", "win_4",
-           "win_late"}
+           "win_late", "prev_cluster_age"}
 
 
-def build(conn, out_path, parts, wikis=config.WIKIS, report=print, dataset_sha256=None):
+def build(conn, out_path, parts, models, wikis=config.WIKIS, report=print, dataset_sha256=None,
+          models_sha256=None):
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_name(out_path.name + ".partial")
@@ -26,11 +27,12 @@ def build(conn, out_path, parts, wikis=config.WIKIS, report=print, dataset_sha25
                 + ", PRIMARY KEY (wiki, rev_id))")
     out.execute("CREATE TABLE build_info (key TEXT PRIMARY KEY, value TEXT)")
     out.executemany("INSERT INTO build_info VALUES (?, ?)",
-                    [("parts", ",".join(parts)), ("dataset_sha256", dataset_sha256)])
+                    [("parts", ",".join(parts)), ("dataset_sha256", dataset_sha256),
+                     ("lagged_models_sha256", models_sha256)])
     insert = f"INSERT INTO features VALUES ({', '.join('?' * len(COLUMNS))})"
     for wiki in wikis:
         t, n = time.time(), 0
-        rows = (tuple(f[c] for c in COLUMNS) for f in features.replay(conn, wiki, parts))
+        rows = (tuple(f[c] for c in COLUMNS) for f in features.replay(conn, wiki, parts, models))
         for chunk in batched(rows, 20000):
             out.executemany(insert, chunk)
             n += len(chunk)
@@ -51,7 +53,7 @@ def info(features_path):
         table.close()
 
 
-def compare(conn, features_path, sample, seed=20261124):
+def compare(conn, features_path, sample, models, seed=20261124):
     """Check the row set against plain SQL and a random sample against the SQL reference.
 
     Returns (checked, differences)."""
@@ -73,7 +75,7 @@ def compare(conn, features_path, sample, seed=20261124):
     top = table.execute("SELECT MAX(rowid) FROM features").fetchone()[0] or 0
     for rowid in sorted(rng.sample(range(1, top + 1), min(sample, top))):
         row = table.execute("SELECT * FROM features WHERE rowid = ?", (rowid,)).fetchone()
-        ref = features.as_of(conn, row["wiki"], row["rev_id"])
+        ref = features.as_of(conn, row["wiki"], row["rev_id"], models)
         checked += 1
         for c in COLUMNS:
             if row[c] != ref[c]:

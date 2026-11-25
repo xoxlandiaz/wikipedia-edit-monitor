@@ -1,11 +1,11 @@
-"""Command line: python -m analysis {split,audit,features,check-features} [--db PATH]"""
+"""Command line: python -m analysis {split,audit,lagged,features,check-features} [--db PATH]"""
 import argparse
 import sqlite3
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import audit, build, config, db, split
+from . import audit, build, config, db, lagged, split
 
 
 def main(argv=None):
@@ -17,6 +17,7 @@ def main(argv=None):
     common.add_argument("--skip-hash", action="store_true", help="do not verify SHA256 first")
     common.add_argument("--out", default=config.OUTPUT_DIR, help="output folder")
     sub.add_parser("audit", parents=[common], help="write the database audit")
+    sub.add_parser("lagged", parents=[common], help="fit the lagged-cluster models (after Q1 is frozen)")
     p = sub.add_parser("features", parents=[common], help="build the feature table")
     p.add_argument("--through", choices=("validation", "test"), default="validation",
                    help="last split part to build (test only after the models are frozen)")
@@ -36,6 +37,8 @@ def main(argv=None):
     out = Path(args.out)
     through_test = getattr(args, "through", None) == "test"
     table = out / ("features_through_test.sqlite" if through_test else "features.sqlite")
+    if through_test and not (out / "q2.json").exists():
+        raise SystemExit("q2.json is missing: the test features use test labels; build them after Q2 is frozen")
     if path in (table.resolve(), table.with_name(table.name + ".partial").resolve()):
         raise SystemExit("the output would overwrite the input database")
     dataset = None if args.skip_hash else db.verify(path)
@@ -46,19 +49,29 @@ def main(argv=None):
         (out / "audit.md").write_text(report, encoding="utf-8")
         print(f"{out / 'audit.md'}: {'all checks ok' if not failed else 'FAILED: ' + ', '.join(failed)}")
         return int(bool(failed))
+    if args.command == "lagged":
+        if dataset is None:
+            raise SystemExit("the lagged models are fitted on the verified dataset only")
+        lagged.fit(conn, out)
+        print(out / lagged.RECORD_FILE)
+        return 0
     if args.command == "features":
+        models, digest = lagged.load(out)
         parts = ("train", "validation") + (("test",) if through_test else ())
-        print(build.build(conn, table, parts, dataset_sha256=dataset))
+        print(build.build(conn, table, parts, models, dataset_sha256=dataset, models_sha256=digest))
         return 0
     if args.sample < 1:
         raise SystemExit("--sample must be at least 1")
     if not table.is_file():
         raise SystemExit(f"{table} not found; run `features` first")
     try:
+        models, digest = lagged.load(out)
         built_from = build.info(table).get("dataset_sha256")
         if dataset and built_from and built_from != dataset:
             raise SystemExit(f"{table} was built from another dataset: {built_from}")
-        checked, differences = build.compare(conn, table, args.sample)
+        if build.info(table).get("lagged_models_sha256") != digest:
+            raise SystemExit(f"{table} was built with other lagged-cluster models; rebuild it with `features`")
+        checked, differences = build.compare(conn, table, args.sample, models)
     except sqlite3.OperationalError as exc:
         raise SystemExit(f"{table} cannot be read ({exc}); rebuild it with `features`") from None
     except KeyError as exc:
