@@ -1,0 +1,153 @@
+"""Questions the application asks the live database. All parameters are bound; nothing is written here."""
+import statistics
+import time
+
+from analysis import config as analysis_config
+
+from . import config
+from .scoring import pending
+
+QUEUE = """
+SELECT e.wiki, e.rev_id, e.old_rev_id, p.title, e.received_ts, e.event_ts, e.edit_type, e.minor, e.comment_empty,
+       COALESCE(e.len_new, 0) - COALESCE(e.len_old, 0) AS delta, d.category, s.score, s.scored_at,
+       (SELECT j.judgement FROM patroller_judgements j WHERE j.wiki = e.wiki AND j.rev_id = e.rev_id
+        ORDER BY j.judgement_id DESC LIMIT 1) AS judgement
+FROM edit_scores s
+JOIN edits e ON e.wiki = s.wiki AND e.rev_id = s.rev_id
+JOIN pages p ON p.page_key = e.page_key
+JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
+WHERE s.model_version = ? AND s.wiki = ? AND e.received_ts >= ?
+ORDER BY s.score DESC, e.received_ts DESC, e.rev_id DESC LIMIT ?
+"""
+
+DETAIL = """
+SELECT e.wiki, e.rev_id, e.old_rev_id, p.title, e.received_ts, e.event_ts, e.edit_type, e.minor, e.comment_empty,
+       e.len_old, e.len_new, e.bot_flag, d.category, l.state AS label
+FROM edits e JOIN pages p ON p.page_key = e.page_key
+JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
+LEFT JOIN edit_labels l ON l.wiki = e.wiki AND l.rev_id = e.rev_id
+WHERE e.wiki = ? AND e.rev_id = ?
+"""
+
+HOURLY = """
+SELECT e.wiki, CAST(e.received_ts / 3600 AS INTEGER) * 3600 AS hour, COUNT(*) AS edits,
+       SUM(e.bot_flag) AS bots, SUM(s.rev_id IS NOT NULL) AS scored
+FROM edits e LEFT JOIN edit_scores s ON s.wiki = e.wiki AND s.rev_id = e.rev_id AND s.model_version IN (?, ?)
+WHERE e.received_ts >= ? GROUP BY 1, 2 ORDER BY 2 DESC, 1
+"""
+
+LABELS = """
+SELECT e.wiki, COUNT(*) AS edits, COALESCE(SUM(l.state = 'tag_observed'), 0) AS tag_observed,
+       COALESCE(SUM(l.state = 'tag_not_observed'), 0) AS tag_not_observed,
+       COALESCE(SUM(l.state = 'unknown'), 0) AS unknown, SUM(l.state IS NULL) AS waiting,
+       MAX(e.received_ts) AS last_received
+FROM edits e LEFT JOIN edit_labels l ON l.wiki = e.wiki AND l.rev_id = e.rev_id GROUP BY e.wiki ORDER BY e.wiki
+"""
+
+SESSIONS = """
+SELECT session_id, started_at, ended_at, last_heartbeat_at, end_reason, events_seen, events_stored, duplicates,
+       quarantined FROM collection_sessions ORDER BY session_id DESC LIMIT 5
+"""
+
+GAPS = """
+SELECT kind, gap_start_ts, gap_end_ts, seconds FROM collection_gaps ORDER BY gap_id DESC LIMIT 10
+"""
+
+QUARANTINE = "SELECT reason, COUNT(*) AS n FROM quarantine GROUP BY reason ORDER BY n DESC"
+
+JUDGEMENTS = """
+SELECT j.wiki, j.judgement, COUNT(*) AS n FROM patroller_judgements j GROUP BY 1, 2 ORDER BY 1, 2
+"""
+
+JUDGED = """
+SELECT judgement, judged_at, session_pseudonym FROM patroller_judgements
+WHERE wiki = ? AND rev_id = ? ORDER BY judgement_id DESC
+"""
+
+CATEGORIES = """
+SELECT e.wiki, d.category, COUNT(*) AS edits, COUNT(DISTINCT e.editor_id) AS editors
+FROM edits e JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
+WHERE e.bot_flag = 0 GROUP BY 1, 2 ORDER BY 1, 3 DESC
+"""
+
+SCORE_LAG = """
+SELECT s.wiki, COUNT(*) AS scored, AVG(s.scored_at - e.received_ts) AS mean_lag,
+       MAX(s.scored_at - e.received_ts) AS max_lag
+FROM edit_scores s JOIN edits e ON e.wiki = s.wiki AND e.rev_id = s.rev_id
+WHERE s.model_version IN (?, ?) GROUP BY s.wiki ORDER BY s.wiki
+"""
+
+
+def rows(conn, sql, params=()):
+    return [dict(r) for r in conn.execute(sql, params)]
+
+
+def queue(conn, bundle, wiki, method, hours, limit=config.QUEUE_SIZE, now=None):
+    since = (time.time() if now is None else now) - hours * 3600
+    return rows(conn, QUEUE, (bundle.version(wiki, method), wiki, since, limit))
+
+
+def detail(conn, wiki, rev_id):
+    found = rows(conn, DETAIL, (wiki, rev_id))
+    return found[0] if found else None
+
+
+def scores(conn, bundle, wiki, rev_id):
+    by_version = {r[0]: r[1] for r in conn.execute(
+        "SELECT model_version, score FROM edit_scores WHERE wiki = ? AND rev_id = ?", (wiki, rev_id))}
+    return {m: by_version.get(bundle.version(wiki, m)) for m in config.METHODS}
+
+
+def baseline_versions(bundle):
+    return [bundle.version(w, "baseline") for w in config.WIKIS]
+
+
+def covered(conn, since, now):
+    """Seconds of [since, now] during which a collector session was running."""
+    return conn.execute(
+        "SELECT COALESCE(SUM(MAX(0, MIN(?, stop) - MAX(?, started_at))), 0) FROM (SELECT started_at, "
+        "COALESCE(ended_at, last_heartbeat_at, started_at) AS stop FROM collection_sessions)", (now, since)).fetchone()[0]
+
+
+def burst(conn, wiki, now):
+    """Mean of the four closed 15-minute windows against the median of the 96 windows before them.
+
+    None while the collector has not covered these 25 hours (new database, or it was switched off)."""
+    w, closed, norm = analysis_config.WINDOW_S, analysis_config.CLOSED_WINDOWS, analysis_config.NORM_WINDOWS
+    current = int(now // w)
+    oldest = current - closed - norm
+    if covered(conn, oldest * w, now) < config.MIN_COVERAGE * (now - oldest * w):
+        return None
+    counts = {i: n for i, n in conn.execute(
+        "SELECT CAST(received_ts / ? AS INTEGER), COUNT(*) FROM edits WHERE wiki = ? AND bot_flag = 0 "
+        "AND received_ts >= ? AND received_ts < ? GROUP BY 1", (w, wiki, oldest * w, current * w))}
+    recent = statistics.fmean(counts.get(current - k, 0) for k in range(1, closed + 1))
+    usual = statistics.median(counts.get(i, 0) for i in range(oldest, current - closed))
+    ratio = (1 + recent) / (1 + usual)
+    return {"recent": recent, "usual": usual, "ratio": ratio, "burst": ratio >= config.BURST_RATIO}
+
+
+def health(conn, now):
+    """What the warnings on the queue page need."""
+    sessions = rows(conn, SESSIONS)
+    last = sessions[0] if sessions else None
+    beat = last and (last["last_heartbeat_at"] or last["started_at"])
+    return {"collector_running": bool(last and last["ended_at"] is None and now - beat < config.STALE_S),
+            "history_hours": covered(conn, now - config.HISTORY_HOURS * 3600, now) / 3600,
+            "history_complete": covered(conn, now - config.HISTORY_HOURS * 3600, now)
+            >= config.MIN_COVERAGE * config.HISTORY_HOURS * 3600, "sessions": sessions}
+
+
+def status(conn, bundle, state=None, now=None):
+    """Everything the monitor shows."""
+    now = time.time() if now is None else now
+    start = float(conn.execute("SELECT value FROM collection_meta WHERE key = 'collection_start'").fetchone()[0])
+    versions = baseline_versions(bundle)
+    waiting = len(pending(conn, bundle, 10_000, now - config.PENDING_HOURS * 3600))
+    return {
+        "collection_start": start, **health(conn, now), "gaps": rows(conn, GAPS), "quarantine": rows(conn, QUARANTINE),
+        "labels": rows(conn, LABELS), "hourly": rows(conn, HOURLY, (*versions, now - 24 * 3600)),
+        "categories": rows(conn, CATEGORIES), "judgements": rows(conn, JUDGEMENTS),
+        "score_lag": rows(conn, SCORE_LAG, versions), "waiting_for_score": waiting,
+        "bursts": {w: burst(conn, w, now) for w in config.WIKIS},
+        "state": dict(state or {}), "model_status": bundle.info["status"], "model_digest": bundle.digest}

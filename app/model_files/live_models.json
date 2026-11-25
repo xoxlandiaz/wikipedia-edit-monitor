@@ -1,0 +1,46 @@
+{
+ "status": "draft",
+ "built_at": "2026-11-25T18:39:06.529978+00:00",
+ "fitted_at": 1795610684.223975,
+ "available_at": 1795631946.529978,
+ "train_end_ts": 1793577600.0,
+ "q2_models_file_sha256": "f8aab154203905fe0ff454a1ead7241a4c632f9b8c33e7e05b045bebd01eb87a",
+ "versions": {
+  "python": "3.15.2",
+  "numpy": "2.5.5",
+  "pandas": "3.1.1",
+  "scipy": "1.18.1",
+  "sklearn": "1.9.1"
+ },
+ "chosen": {
+  "enwiki": {
+   "baseline": {
+    "max_edits_7d": 2,
+    "min_removed": 0.05,
+    "min_tag_share": 0.3
+   },
+   "iforest": {
+    "max_samples": 256,
+    "max_features": 1.0
+   },
+   "lof": {
+    "n_neighbors": 20
+   }
+  },
+  "ruwiki": {
+   "baseline": {
+    "max_edits_7d": 2,
+    "min_removed": 0.2,
+    "min_tag_share": 0.3
+   },
+   "iforest": {
+    "max_samples": 256,
+    "max_features": 1.0
+   },
+   "lof": {
+    "n_neighbors": 100
+   }
+  }
+ },
+ "sha256": "4734407440b7bc28c9f18290eef5fa3acdfa0b330b7ecb4c475b68fc1b33c679"
+}

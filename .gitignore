@@ -23,6 +23,8 @@ logs/
 models/
 visuals/
 *.joblib
+# Exception approved by the owner: the models of the live application, so that a clean checkout runs
+!app/model_files/live_models.joblib
 
 # OS / editors
 .DS_Store

@@ -1,0 +1,99 @@
+# Live application
+
+Collects new article edits of English and Russian Wikipedia, scores each one as it arrives and shows patrollers
+which edits to look at first.
+
+**Value.** This component enables *Wikipedia patrollers* to *decide which new edits to review first* by *scoring
+every new non-bot edit within seconds of receipt and ranking the queue per wiki*, resulting in *a limited review
+budget (100 edits) being spent on the edits with the most warning signs*.
+
+```
+Wikimedia EventStreams -> wikimon collector -> live.sqlite -> features.as_of + Q2 models -> edit_scores -> web page / JSON
+                                                   ^------------- judgements (kept apart from labels) --------'
+```
+
+## Start
+
+Python 3.15 and the pinned versions (the stored models need the same scikit-learn and numpy).
+
+```
+python3 -m venv .venv && .venv/bin/pip install -r app/requirements.txt
+.venv/bin/python -m app run            # collector + scorer + page at http://127.0.0.1:8765, Ctrl+C stops all
+```
+
+The models are in `app/model_files/` (file and its record with SHA256; checked before loading, because opening a
+pickle runs code). The first run creates `data/live/live.sqlite` and its own pseudonymisation key next to it (both
+git-ignored; the database cannot be continued without its key). No account, key or password is needed; only public Wikimedia services are used. Single steps:
+
+| command | does |
+|---|---|
+| `python -m app init` | create the live database |
+| `python -m app collect --minutes 2` | collect new edits for some minutes |
+| `python -m app score` | score everything that has no score |
+| `python -m app serve` | page and scorer without the collector |
+| `python -m app build-models` | make `app/model_files/live_models.joblib` from `data/analysis` |
+
+Pages: `/` review queue, `/edit/<wiki>/<rev_id>` one edit with its warning signs and the judgement form, `/monitor`
+collection monitor. JSON: `/api/queue?wiki=ruwiki&method=baseline&hours=24`, `/api/status`.
+
+## Test specification
+
+| | |
+|---|---|
+| Purpose | a new edit is collected, stored once, scored at receipt and appears in the review queue |
+| Input | the live EventStreams feed (manual test); synthetic events (automated tests, no network) |
+| Automated | `python -m pytest app wikimon analysis` |
+| Manual | 1. `python -m app run`; 2. after a minute open `/`; 3. reload: new edits appear; 4. open one, store a judgement; 5. `/monitor` shows the counts, the delay and the session |
+| Accepted if | the edit count and the queue grow between two reloads; every stored non-bot edit gets one score per method; the judgement is shown in the queue; nothing is written to `edit_labels` by a judgement |
+| Failure cases | repeated event, invalid event, lost connection, bad edit in a batch, second collector, missing or wrong key, missing, wrong or closed database, missing, damaged or mismatched models, busy port, invalid query or form, interrupted initialisation, scorer or collector failure |
+
+Result on 2026-11-25 (Mac, live feed): after 75 s 158 edits (150 enwiki, 8 ruwiki) were stored, the queues held 71 and
+7 scored edits; 30 s later 97 and 9. The mean delay from receipt to score was 2.8 s (enwiki) and 4.0 s (ruwiki), at
+most 7.1 s. A second collector on the same database was refused. `kill` closed the collector session (`stopped`) in
+about 2 s and left no process running; 106 of 110 non-bot edits had all three scores, the last four had arrived in the
+seconds before the stop and are scored at the next start. Automated tests: 62 of the application pass.
+Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per edit at 1.2 arriving edits/s.
+
+## Choices
+
+* **Default score is the baseline.** On the validation days neither Isolation Forest nor LOF was better than it
+  (precision@100, baseline / Isolation Forest / LOF: enwiki 0.612 / 0.390 / 0.191, ruwiki 0.291 / 0.127 / 0.038;
+  validation, not a test result); both can be selected for comparison. The baseline has only six values, so edits with equal
+  scores are ordered newest first.
+* **No future information.** Features come from `analysis.features.as_of`. A stored score is never changed.
+* **Wikis are separate**: own models, own queue.
+* **Bots** known at receipt are stored but not scored.
+* **Judgements** go to `patroller_judgements` only; they are not labels and never reach the models.
+* **Model availability.** `models.available_at` is the later of the last validation label used to choose the settings
+  and the moment the file was made. Edits received before it are never scored, so a replacement file does not rescore
+  the past. The queue shows the scores of the current file only. `models.fitted_at` is the time of the Q2 draft.
+* **Deviation from the plan:** the plan says `scored_at = t_r`. Here `scored_at` is the real time, a few seconds later;
+  the features are still those dated before `t_r`.
+* **Judgement before outcome.** The tag outcome of an edit is shown only after this session has judged it. Only edits
+  of the queue can be judged.
+* **One collector per database**, guarded by a lock file that ends with the process.
+* **The assessed database is never used.** The application accepts only an open database whose dataset is
+  `smoke_test` (the collector's name for a non-assessed one); others are refused after a read-only look.
+
+## Limitations
+
+* The models are drafts: Q2 is not frozen and has not been tested. Pages and `models.notes` say so.
+* Cold start: a new database has no history. Window features need 1 h (deviation 25 h), editor history 7 days, earlier
+  tag shares 48 h. Until then most editors look new and scores are less reliable; the queue shows a warning.
+* The models were trained on 23 Oct - 1 Nov 2026 and are not updated.
+* A score is stored a few seconds after receipt. An account check or label dated before receipt but committed after
+  scoring is not seen by the score. This can only concern an editor's later edits within those seconds. The edit page
+  recomputes the features and could then differ from the stored score.
+* An edit without a new length (allowed by the stream) makes the editor's next-day summary undefined; those later edits
+  stay unscored and are counted on the monitor. None was seen in live runs.
+* The editor category in the queue is today's, and an account that turns out to be a bot after receipt stays in the
+  queue: eligibility is decided at receipt.
+* After the collector was off, replayed edits arrive together and would look like a burst. Bursts are therefore shown
+  only if the collector ran for at least 95 % of the last 25 h; a shorter outage can still show a false one.
+* If the stream stalls right after an edit was stored, the collector may hold the database for up to 90 s; a judgement
+  then waits or is refused with an error and can be repeated.
+* Stopping waits for the collector's last API answers, up to about two minutes when Wikimedia asks it to slow down.
+* With `run`, edits older than 24 h that were never scored stay unscored; `python -m app score` does them.
+* Flask's development server, bound to this computer only. There are no user accounts: a judgement carries a random
+  session identifier.
+* Page titles and account categories are public Wikipedia data; user names are stored only as HMAC pseudonyms.
