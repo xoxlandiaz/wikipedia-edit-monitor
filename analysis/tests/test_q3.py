@@ -213,3 +213,36 @@ def test_whole_analysis_and_its_report(frame):
     assert "Associations, not causes" in text and "one edit per editor" in text and "between 48 and 54 hours" in text
     o = r["main"]["edit_level"]["tests"][0]["odds"]["temporary"]["or"]
     assert f"| temporary | {o:.3f}" in text and "lower bound of reverts" in " ".join(text.split())
+
+
+def test_report_marks_joint_tests_and_names_what_was_not_estimated(frame):
+    r = q3.analyse(frame, draws=20, report=lambda _: None)
+    text = q3.markdown({"wikis": {"ruwiki": r}})
+    assert r["main"]["edit_level"]["columns_left_out"] == ["other"] and "Not estimated" in text and ": other;" in text
+    sine, cosine = (next(x for x in text.splitlines() if x.startswith(f"| hour_{n} ")) for n in ("sin", "cos"))
+    assert "(jointly)" in sine and "(jointly)" not in cosine and cosine.split("|")[4].strip() == ""
+
+
+def test_small_groups_of_a_category_are_also_tested_without_them():
+    people = pd.DataFrame({"tagged": [1, 0] * 101, "category": ["permanent"] * 100 + ["temporary"] * 100 + ["other"] * 2,
+                           "empty": [0, 1] * 101, "minor": 0, "new": 0})
+    t = q3.editor_categorical(people, draws=20)[0]
+    assert t["groups"] == ["permanent", "temporary", "other"] and t["min_expected"] == 1
+    x2, p, _, _ = stats.chi2_contingency(t["table"][:2], correction=False)
+    assert t["without_small_groups"]["statistic"] == pytest.approx(x2) and t["without_small_groups"]["p"] == pytest.approx(p)
+    assert "without_small_groups" not in q3.editor_categorical(people[people["category"] != "other"], draws=20)[0]
+
+
+def test_new_pages_are_counted_and_left_out_in_the_added_check(frame):
+    r = q3.analyse(frame, draws=10, report=lambda _: None)
+    f = q3.definite(frame)
+    assert r["new_pages"]["edits"] == (frame["new"] == 1).sum() and r["new_pages"]["tagged"] == f.loc[f["new"] == 1, "tagged"].sum()
+    e = r["sensitivity"]["without_new_pages"]["edit_level"]
+    assert e["edits"] == (f["new"] == 0).sum() and "new" in e["left_out"]
+
+
+def test_figures_are_drawn_from_the_record_only(frame, tmp_path):
+    from analysis import figures
+    r = q3.analyse(frame, draws=10, report=lambda _: None)
+    made = figures.draw({"wikis": {"enwiki": r, "ruwiki": r}}, tmp_path / "f")
+    assert [p.name for p in made] == list(figures.FIGURES) and all(p.stat().st_size > 10000 for p in made)

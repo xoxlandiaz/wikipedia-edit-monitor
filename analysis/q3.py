@@ -146,6 +146,10 @@ def editor_categorical(people, draws=BOOTSTRAP):
             row["odds_ratio"] = float(a[0] * b[1] / (a[1] * b[0])) if a[1] * b[0] else float("inf")
             if expected.min() < MIN_EXPECTED:
                 row |= {"test": "Fisher", "p": float(stats.fisher_exact(observed)[1])}
+        if len(p_names) > 2 and expected.min() < MIN_EXPECTED:       # added after the first run, see docs/q3_results.md
+            big = observed[expected.min(1) >= MIN_EXPECTED]
+            x2, p, _, _ = stats.chi2_contingency(big, correction=False)
+            row["without_small_groups"] = {"statistic": float(x2), "p": float(p), "value": float(math.sqrt(x2 / big.sum()))}
         share, boot = share_draws(code, np.ones(len(code)), y, np.arange(len(code)), len(code), draws)
         row["shares"] = {n: {"share": float(share[names.index(n)]), "ci": interval(boot[:, names.index(n)]),
                              "editors": int(table[names.index(n)].sum())} for n in p_names}
@@ -202,7 +206,9 @@ def edit_level(frame, crude=True):
             row["crude"] = {c: odds(alone, c) for c in columns}
         tests.append(row)
     return {"edits": len(frame), "tagged": int(frame["tagged"].sum()), "editors": int(frame["editor"].nunique()),
-            "converged": bool(result.converged), "left_out": sorted(set(TERMS) - set(terms)), "tests": holm(tests)}
+            "converged": bool(result.converged), "left_out": sorted(set(TERMS) - set(terms)),
+            # rows of a left-out category stay in the model, together with the reference
+            "columns_left_out": [c for t, cs in TERMS.items() for c in cs if c not in terms.get(t, ())], "tests": holm(tests)}
 
 
 def hourly(frame, draws=BOOTSTRAP):
@@ -261,6 +267,10 @@ def analyse(frame, draws=BOOTSTRAP, report=print):
     out["sensitivity"] = {"without_busiest_pages": variant(without_busiest_pages(main_frame), draws),
                           "unknown_as_not_observed": variant(frame, draws)}
     report("  sensitivity 1 and 2 done")
+    # added after the first run: the tag was never observed on a page creation (docs/q3_results.md)
+    out["new_pages"] = {"edits": int((frame["new"] == 1).sum()), "unknown": int(((frame["new"] == 1) & (frame["state"] == "unknown")).sum()),
+                        "tagged": int(((frame["new"] == 1) & (frame["tagged"] == 1)).sum())}
+    out["sensitivity"]["without_new_pages"] = {"edit_level": edit_level(main_frame[main_frame["new"] == 0], crude=False)}
     out["sensitivity"]["first_edit_per_editor"] = {"edit_level": edit_level(first_edits(main_frame), crude=False)}
     return out
 
@@ -288,12 +298,15 @@ def markdown(record):
                   "### Edit level: odds of the tag (joint model, clustered by editor)", "",
                   "| characteristic | odds ratio (95 %) | crude odds ratio | p (Holm) | reading |", "|---|---|---|---|---|"]
         for t in e["tests"]:
-            for c, o in t["odds"].items():
+            for i, (c, o) in enumerate(t["odds"].items()):
                 small = "small" if 0.8 <= o["or"] <= 1.25 else ""
+                joint = " (jointly)" if len(t["odds"]) > 1 else ""
                 lines.append(f"| {c} | {o['or']:.3f} ({o['ci'][0]:.3f}-{o['ci'][1]:.3f}) | {t['crude'][c]['or']:.3f} | "
-                             f"{p_text(t['p_holm'])} | {small} |")
+                             f"{p_text(t['p_holm']) + joint if not i else ''} | {small} |")
         lines += ["", "`temporary`, `other`: against permanent accounts. `log_removed`, `log_added`: per unit of ln(1 + bytes), "
-                  "about 2.7 times as many bytes. `hour`: pair of sine and cosine, tested together.", "",
+                  "about 2.7 times as many bytes. `hour`: pair of sine and cosine, tested together.",
+                  f"Not estimated (no variation, or only one outcome in the group): {', '.join(e['columns_left_out']) or 'none'}; "
+                  "such edits stay in the model with the reference.", "",
                   "### Editor level: numeric (each editor counted once)", "",
                   "| characteristic | median tagged | median not tagged | effect | p (Holm) | reading |", "|---|---|---|---|---|---|"]
         for t in m["editor_numeric"]:
@@ -317,12 +330,18 @@ def markdown(record):
                   f"Lowest {100 * lo['share']:.2f} % at {lo['hour']:02d} h ({100 * lo['ci'][0]:.2f}-{100 * lo['ci'][1]:.2f}), highest "
                   f"{100 * hi['share']:.2f} % at {hi['hour']:02d} h ({100 * hi['ci'][0]:.2f}-{100 * hi['ci'][1]:.2f}).", "",
                   "### Sensitivity (joint model, odds ratios)", "",
-                  "| characteristic | main | without busiest pages | unknown as not observed | one edit per editor |", "|---|---|---|---|---|"]
-        others = [r["sensitivity"][n]["edit_level"] for n in ("without_busiest_pages", "unknown_as_not_observed", "first_edit_per_editor")]
+                  "| characteristic | main | without busiest pages | unknown as not observed | one edit per editor | without new pages (added later) |",
+                  "|---|---|---|---|---|---|"]
+        others = [r["sensitivity"][n]["edit_level"] for n in ("without_busiest_pages", "unknown_as_not_observed", "first_edit_per_editor", "without_new_pages")]
         for t in e["tests"]:
             for c, o in t["odds"].items():
                 cells = [next((x["odds"][c]["or"] for x in other["tests"] if c in x["odds"]), None) for other in others]
                 lines.append(f"| {c} | {o['or']:.3f} | " + " | ".join("-" if v is None else f"{v:.3f}" for v in cells) + " |")
+        for t in m["editor_categorical"]:
+            if "without_small_groups" in t:
+                v = t["without_small_groups"]
+                lines += ["", f"`{t['characteristic']}`: smallest expected count {t['min_expected']:.1f}, under the {MIN_EXPECTED} of the "
+                          f"chi-square test; without the small groups Cramer's V {v['value']:.3f}, p {p_text(v['p'])} (added later)."]
         a = r["assumptions"]
         lines += ["", "### Assumption checks", "",
                   f"* Skewness of editor medians: {', '.join(f'{c} {v:.1f}' for c, v in a['skewness_of_editor_medians'].items())} "
@@ -331,6 +350,7 @@ def markdown(record):
                   f"* The 1 % most active editors made {100 * a['share_of_edits_by_top_1pct_editors']:.1f} % of the edits "
                   "(why the clustering by editor).",
                   f"* Smallest expected count of a table: {min(t['min_expected'] for t in m['editor_categorical']):.1f}.",
+                  f"* New pages: {r['new_pages']['edits']:,} edits, {r['new_pages']['unknown']:,} unknown, {r['new_pages']['tagged']:,} tagged.",
                   f"* Edits without a new length (counted as 0 bytes): {r['without_new_length']:,}."]
         for c, rows in a["linearity"].items():
             lines.append(f"* Tagged share along `{c}` (no bytes, then tenths of the others, upper limit in bytes): "
