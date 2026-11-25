@@ -29,7 +29,7 @@ git-ignored; the database cannot be continued without its key). No account, key 
 |---|---|
 | `python -m app init` | create the live database |
 | `python -m app collect --minutes 2` | collect new edits for some minutes |
-| `python -m app score` | score everything that has no score |
+| `python -m app score` | score everything without a score that was received after the models became available |
 | `python -m app serve` | page and scorer without the collector |
 | `python -m app build-models` | make `app/model_files/live_models.joblib` from `data/analysis` |
 
@@ -51,7 +51,7 @@ Result on 2026-11-25 (Mac, live feed): after 75 s 158 edits (150 enwiki, 8 ruwik
 7 scored edits; 30 s later 97 and 9. The mean delay from receipt to score was 2.8 s (enwiki) and 4.0 s (ruwiki), at
 most 7.1 s. A second collector on the same database was refused. `kill` closed the collector session (`stopped`) in
 about 2 s and left no process running; 106 of 110 non-bot edits had all three scores, the last four had arrived in the
-seconds before the stop and are scored at the next start. Automated tests: 62 of the application pass.
+seconds before the stop and are scored at the next start. Automated tests: 68 of the application pass.
 Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per edit at 1.2 arriving edits/s.
 
 ## Choices
@@ -71,7 +71,8 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
   the features are still those dated before `t_r`.
 * **Judgement before outcome.** The tag outcome of an edit is shown only after this session has judged it. Only edits
   of the queue can be judged.
-* **One collector per database**, guarded by a lock file that ends with the process.
+* **One collector per database**, guarded by a lock that ends with the process. It covers `app run` and
+  `app collect`; do not start `python -m wikimon` on the live database.
 * **The assessed database is never used.** The application accepts only an open database whose dataset is
   `smoke_test` (the collector's name for a non-assessed one); others are refused after a read-only look.
 
@@ -89,10 +90,14 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
 * The editor category in the queue is today's, and an account that turns out to be a bot after receipt stays in the
   queue: eligibility is decided at receipt.
 * After the collector was off, replayed edits arrive together and would look like a burst. Bursts are therefore shown
-  only if the collector ran for at least 95 % of the last 25 h; a shorter outage can still show a false one.
-* If the stream stalls right after an edit was stored, the collector may hold the database for up to 90 s; a judgement
+  only if the collector ran for at least 95 % of the last 25 h and at least 95 % of the windows hold edits; a shorter
+  outage can still show a false one. The history warning counts session time, so sleep of the computer within a session
+  is counted as collected.
+* If the stream stalls right after an edit was stored, the collector may hold the database for up to 20 s; a judgement
   then waits or is refused with an error and can be repeated.
-* Stopping waits for the collector's last API answers, up to about two minutes when Wikimedia asks it to slow down.
+* Stopping waits for the next stream event (at most 20 s on a silent stream) and for the collector's last API answers,
+  up to about two minutes when Wikimedia asks it to slow down. Further Ctrl+C are ignored meanwhile.
+* The queue shows the latest judgement of any session, so that nobody reviews an edit twice; it may influence others.
 * With `run`, edits older than 24 h that were never scored stay unscored; `python -m app score` does them.
 * Flask's development server, bound to this computer only. There are no user accounts: a judgement carries a random
   session identifier.

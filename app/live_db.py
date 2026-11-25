@@ -32,6 +32,16 @@ def open_live(path=None):
 
 
 _checked = set()
+READ_ATTEMPTS = 5
+
+
+def _read_meta(path):
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+    try:
+        return dict(conn.execute("SELECT key, value FROM collection_meta "
+                                 "WHERE key IN ('dataset', 'collection_end')"))
+    finally:
+        conn.close()
 
 
 def _refuse_foreign(path):
@@ -39,15 +49,15 @@ def _refuse_foreign(path):
     key = (str(path.resolve()), path.stat().st_dev, path.stat().st_ino)
     if key in _checked:
         return
-    try:
-        conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+    for attempt in range(READ_ATTEMPTS):
         try:
-            meta = dict(conn.execute("SELECT key, value FROM collection_meta "
-                                     "WHERE key IN ('dataset', 'collection_end')"))
-        finally:
-            conn.close()
-    except sqlite3.Error as exc:
-        raise LiveDbError(f"{path} is not a collector database: {exc}") from exc
+            meta = _read_meta(path)
+            break
+        except sqlite3.Error as exc:
+            # this read can meet a checkpoint of a running collector halfway
+            if attempt == READ_ATTEMPTS - 1:
+                raise LiveDbError(f"{path} is not a collector database: {exc}") from exc
+            time.sleep(0.1)
     if meta.get("dataset") != config.DATASET or "collection_end" in meta:
         raise LiveDbError(f"{path} is the {meta.get('dataset', 'unknown')} dataset"
                           f"{' (closed)' if 'collection_end' in meta else ''}; "

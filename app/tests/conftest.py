@@ -1,5 +1,6 @@
 """A live database fed by the real collector from synthetic events, and small models fitted on synthetic features."""
 import itertools
+import signal
 import socket
 
 import numpy as np
@@ -14,6 +15,15 @@ from wikimon.tests.conftest import START, FakeApi, FakeClock, sse
 
 PARAMS = {"baseline": dict(max_edits_7d=2, min_removed=0.2, min_tag_share=0.3),
           "iforest": dict(max_samples=64, max_features=1.0), "lof": dict(n_neighbors=5)}
+
+
+@pytest.fixture(autouse=True)
+def signals():
+    """`main` replaces the handlers of the process."""
+    before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    yield
+    for s, handler in before.items():
+        signal.signal(s, handler)
 
 
 @pytest.fixture(autouse=True)

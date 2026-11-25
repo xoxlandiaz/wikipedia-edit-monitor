@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Review queue{% endblock %}
 {% block body %}
 <h1>Edits to review first: {{ wiki }}</h1>
-{% if not status.collector_running %}<p class="warn">The collector is not running, so no new edits arrive.</p>{% endif %}
+{% if status.collector_error %}<p class="warn">The collector stopped: {{ status.collector_error }}</p>{% elif not status.collector_running %}<p class="warn">The collector is not running, so no new edits arrive.</p>{% endif %}
 {% if not status.history_complete %}<p class="warn">Only {{ '%.1f'|format(status.history_hours) }} h of the last 168 h were collected. Until 7 days are complete, most editors look new, so scores are less reliable.</p>{% endif %}
 {% if info.status != 'frozen' %}<p class="warn">Draft models: Q2 is not frozen and has not been evaluated on the test days.</p>{% endif %}
 <form class="inline" method="get">
