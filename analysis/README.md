@@ -110,8 +110,9 @@ evaluated once, after Q1 and Q2 are frozen.
 `.venv/bin/python -m analysis.q2` fits every setting on the training edits, ranks all eligible validation edits
 and only then reads the validation outcomes; it writes `q2_draft.json`, `q2.md` and `q2_models.joblib`.
 `--freeze` turns the reviewed draft into `q2.json`, `features --through test` then becomes possible, and
-`--final-test` evaluates the test days once. Every daily top k is a **retrospective evaluation of stored
-receipt-time scores**. The outcome is "tag observed at the first successful check between 48 and 54 hours"; it is
+`--final-test` evaluates the test days once. Every daily top k is a **retrospective evaluation of receipt-time
+scores**: the scores were computed after the collection by replaying the stored edits, each from what was recorded
+before its receipt, and stored before any outcome was joined to them. The outcome is "tag observed at the first successful check between 48 and 54 hours"; it is
 not vandalism, and on Russian Wikipedia it is a lower bound of reverts.
 
 Fixed on 2026-11-25 in code, before any validation outcome was read for Q2 (the Q1 validation tag shares by
