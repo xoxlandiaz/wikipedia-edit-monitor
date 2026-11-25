@@ -11,4 +11,6 @@ after the edit, and supports the analysis (clustering, anomaly detection, rankin
 - `scripts/run_collector.bat` — restarts the collector on Windows if it stops
 - `docs/pilot_sizing*.py` — feasibility pilot (2026-10-14), not part of the assessed dataset
 
-Collected data, databases, logs and the pseudonymisation key are never committed.
+- `snapshot/` — the collected, pseudonymised database as compressed parts; see [snapshot/README.md](snapshot/README.md)
+
+Apart from this one snapshot, collected data, databases, logs and the pseudonymisation key are never committed.
