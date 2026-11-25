@@ -93,7 +93,7 @@ only after the test and these days were read. Page creations in the daily top li
 | ruwiki | lof | additional | 30 | 1 | 600 |
 | ruwiki | lof | test | 17 | 0 | 400 |
 
-Isolation Forest spends many Russian places on new pages (386 of 1,000 in both parts), none of which was observed with
+Isolation Forest spends many Russian places on new pages (221 of 600 on the additional days, 165 of 400 on the test days), none of which was observed with
 the tag: they count as misses or unknown. This is part of the reason for its low Russian precision and covers most of its
 unknown outcomes. It is a property of the outcome, not evidence that those pages were good. No ranking is changed because of
 it; leaving out new pages would be a new design that needs other test days.

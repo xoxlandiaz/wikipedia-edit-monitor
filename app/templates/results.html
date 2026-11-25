@@ -3,7 +3,7 @@
 {% block body %}
 <div><h1>How good are the models on days they had never seen?</h1>
 <p class="lead">Each historical edit was scored only from what was known when it was received. The 100 highest scores of a day are what a patroller would have reviewed; the outcome became known two days later.</p></div>
-{% if past is none %}<p class="warn">The file with the historical days is missing. Make it with <code>python -m app build-history</code>.</p>{% else %}
+{% if past is none %}<p class="warn">The file with the historical days is missing or damaged. Make it again with <code>python -m app build-history</code>.</p>{% else %}
 <section class="card" aria-label="Time line"><h2>What the models saw, and what they did not</h2>
 <div class="timeline">{% for key, days, name, text in timeline %}<div style="flex:{{ days }}"><b class="t-{{ key }}"></b><span><strong>{{ name }}</strong> <small>{{ text }}</small></span></div>{% endfor %}</div>
 <p class="note">The models were fitted afterwards by replay on the training days. No label recorded after 8 November 00:01 UTC was used to choose their settings, and nothing was refitted or changed after the test was read. The four test days are the main result. The six days before them are an additional check, decided after the test was read and kept apart from it.</p></section>

@@ -5,7 +5,7 @@ Protocol committed in `2f3f34e`, code in `51150f8`, both before the first run.
 ## Summary
 
 * **Account type has by far the largest association.** Temporary accounts have about 11 times (English) and 26 times
-  (Russian) the odds of the tag of permanent accounts, other characteristics being equal. With one edit per editor it is
+  (Russian) the odds of the tag of permanent accounts, at equal values of the other characteristics in the model. With one edit per editor it is
   about 3.9 on both wikis: a large part of the figure comes from active permanent editors, whose many edits are rarely
   tagged. Both figures are reported; the second one describes a typical editor rather than a typical edit.
 * **Minor flag.** Alone, minor edits are tagged less often (odds ratio 0.58 and 0.48); within account type and size more
@@ -17,19 +17,30 @@ Protocol committed in `2f3f34e`, code in `51150f8`, both before the first run.
   flat up to a few hundred bytes and roughly doubles in the largest tenth. The odds ratio per unit is small by the
   protocol's limit and hides this step. **Added bytes**: small on English (1.09), none on Russian (0.99).
 * **Hour of the day**: small on English (the fitted odds at the highest point of the day are 1.10 times those at the
-  lowest; hourly shares 5.5-6.6 %), moderate on Russian (1.31 times; 2.4-3.5 %), where it is also no longer visible with
-  one edit per editor (p 0.42).
+  lowest; hourly shares 5.5-6.6 %), moderate on Russian (1.31 times; 2.4-3.5 %), where it is no longer visible with one
+  edit per editor (1.14, p 0.42). On English one edit per editor gives 1.26, just over the limit. These figures have no
+  interval and cannot be under 1, so they tend to be too large.
 * **Editor level** (each editor counted once, "any tag", so activity is mixed in): temporary accounts have a tagged edit
   more often (35.6 against 23.3 % on English, 34.5 against 21.1 % on Russian). Differences of size are small, apart from
   the signed size on Russian, which is a weak effect (rank-biserial -0.12 and -0.11).
-* **The sensitivities leave the main findings as they are, with exceptions on Russian**: with `unknown` counted as not
-  observed the (small) effect of the absolute size changes its sign (+0.025 to -0.023), the signed sizes become a little
+* **Sensitivities.** One edit per editor changes the size of the account-type association on both wikis (first bullet)
+  and the reading of the hour (above); associations whose interval excludes 1 keep their direction. The other checks
+  change little on English. On Russian, with `unknown` counted as not observed, the (small) effect of the absolute size changes its sign (+0.025 to -0.023), the signed sizes become a little
   stronger (-0.16 and -0.15), and Cramer's V of new pages passes the limit of "small" (0.081 to 0.137; 10 % of the new
   pages there are `unknown`). So the Russian size effects depend on what happened to the unknown edits.
 * **No new page was tagged**: 0 of 41,173 with a definite outcome on English, 0 of 9,413 on Russian. The tag says nothing
   about page creations here, see below.
 
 Statements about more or less "often tagged" are about the tag, not about the quality of the edits or the editors.
+
+## What was known before
+
+The protocol says that no Q3 number had been computed. To be exact: no Q3 analysis had been run, but parts of the outcome
+were known. The first audit (24 November) listed, for the human edits of the ten training days, the tagged share by account
+type (English 24.57 % of temporary and 2.99 % of permanent accounts, Russian 22.61 and 1.34 %) and by edit type (no tagged new page).
+Crude odds ratios from those counts, 10.6 and 21.5, are close to the crude ones below (10.1 and 23.4). So the direction and the size of the
+main association were known for 10 of the 27 days when the protocol was written; Q1 and Q2 had also used outcomes
+of these days. The analysis describes these data; it is not a confirmation on new ones.
 
 ## Differences from the protocol
 
@@ -53,7 +64,7 @@ Statements about more or less "often tagged" are about the tag, not about the qu
 Figures: `docs/figures/q3_odds.png`, `docs/figures/q3_hour.png`. Commands: `python -m analysis.q3`,
 `python -m analysis.figures`.
 
-Rules: `docs/q3_protocol.md`, committed before any number was computed. Human edits with a definite outcome; outcome: tag observed at the first successful check between 48 and 54 hours. On Russian Wikipedia it is a lower bound of reverts. Associations, not causes. Read by effect size; `small` is the protocol's limit.
+Rules: `docs/q3_protocol.md`, committed before the Q3 analysis was run. Human edits with a definite outcome; outcome: tag observed at the first successful check between 48 and 54 hours. On Russian Wikipedia it is a lower bound of reverts. Associations, not causes. Read by effect size; `small` is the protocol's limit.
 
 ## enwiki
 
@@ -114,8 +125,9 @@ Lowest 5.45 % at 23 h (5.02-5.91), highest 6.62 % at 14 h (6.26-7.02).
 | log_added | 1.091 | 1.097 (1.084-1.110), p 5.6e-54 | 1.091 (1.080-1.102), p 1.1e-64 | 1.089 (1.084-1.095), p 3e-246 | 1.098 (1.087-1.109), p 1.4e-72 |
 | hour_sin | 0.954 | 0.943 (0.910-0.977), p 0.0039 | 0.946 (0.918-0.976), p 0.0023 | 0.899 (0.886-0.913), p 8.5e-47 | 0.954 (0.925-0.984), p 0.011 |
 | hour_cos | 0.991 | 0.979 (0.944-1.016), p 0.0039 | 0.994 (0.962-1.027), p 0.0023 | 1.041 (1.025-1.056), p 8.5e-47 | 0.992 (0.960-1.025), p 0.011 |
+| hour, highest against lowest | 1.100 | 1.133 | 1.117 | 1.255 | 1.101 |
 
-p: Holm within the family of that column; for `temporary`, `other` and the hour terms it is the joint test.
+p: Holm within the family of that column; for `temporary`, `other` and the hour terms it is the joint test. The last row has no interval and cannot be under 1, so it tends to be too large.
 
 ### Sensitivity (editor level)
 
@@ -198,8 +210,9 @@ Lowest 2.39 % at 07 h (1.93-2.93), highest 3.54 % at 16 h (2.96-4.23).
 | log_added | 0.993 | 1.003 (0.981-1.025), p 0.98 | 0.980 (0.961-0.999), p 0.073 | 1.000 (0.982-1.017), p 0.97 | 1.017 (0.996-1.038), p 0.24 |
 | hour_sin | 0.891 | 0.902 (0.836-0.974), p 0.026 | 0.889 (0.829-0.954), p 0.0081 | 0.954 (0.899-1.012), p 0.42 | 0.889 (0.828-0.955), p 0.0081 |
 | hour_cos | 0.935 | 0.927 (0.860-1.001), p 0.026 | 0.941 (0.876-1.011), p 0.0081 | 0.955 (0.896-1.017), p 0.42 | 0.934 (0.869-1.005), p 0.0081 |
+| hour, highest against lowest | 1.308 | 1.291 | 1.302 | 1.142 | 1.312 |
 
-p: Holm within the family of that column; for `temporary`, `other` and the hour terms it is the joint test.
+p: Holm within the family of that column; for `temporary`, `other` and the hour terms it is the joint test. The last row has no interval and cannot be under 1, so it tends to be too large.
 
 ### Sensitivity (editor level)
 

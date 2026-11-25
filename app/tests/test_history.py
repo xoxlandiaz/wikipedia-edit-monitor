@@ -243,6 +243,15 @@ def test_a_damaged_file_switches_off_the_page_and_nothing_else(live, models, mad
     assert client.get("/results").status_code == 200 and client.get("/").status_code == 200
 
 
+@pytest.mark.parametrize("what", ["unreadable", "deep"])
+def test_an_unreadable_file_does_not_stop_the_application(tmp_path, caplog, what):
+    path = tmp_path / "history.json"
+    path.write_text("[" * 200_000 if what == "deep" else "{}")
+    if what == "unreadable":
+        path.chmod(0)
+    assert history.load_or_none(path) is None and "switched off" in caplog.text
+
+
 def test_dates_do_not_depend_on_the_system():
     assert (charts.day_name(20766), charts.day_name(20766, True), charts.day_name(20776)) == ("9 Nov", "9 Nov 2026", "19 Nov")
 

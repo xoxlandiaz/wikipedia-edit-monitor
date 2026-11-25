@@ -1,6 +1,6 @@
 """Q3: which edit characteristics differ between tagged and not tagged human edits. python -m analysis.q3
 
-Rules fixed in docs/q3_protocol.md before any number was computed. Wikis are separate strata. Editor-level findings
+Rules fixed in docs/q3_protocol.md before the Q3 analysis was run. Wikis are separate strata. Editor-level findings
 (each editor counted once) and edit-level findings (clustered by editor) are kept apart. Associations only.
 """
 import argparse
@@ -291,7 +291,7 @@ def number(x):
 
 def markdown(record):
     lines = ["# Q3: edit characteristics and the revert tag (23 October - 18 November 2026)", "",
-             "Rules: `docs/q3_protocol.md`, committed before any number was computed. Human edits with a definite outcome; "
+             "Rules: `docs/q3_protocol.md`, committed before the Q3 analysis was run. Human edits with a definite outcome; "
              "outcome: tag observed at the first successful check between 48 and 54 hours. On Russian Wikipedia it is a lower "
              "bound of reverts. Associations, not causes. Read by effect size; `small` is the protocol's limit.", ""]
     for wiki, r in record["wikis"].items():
@@ -351,7 +351,10 @@ def markdown(record):
                 lines.append(f"| {c} | {o['or']:.3f} | " + " | ".join(
                     "-" if x is None else f"{x['odds'][c]['or']:.3f} ({x['odds'][c]['ci'][0]:.3f}-{x['odds'][c]['ci'][1]:.3f}), "
                     f"p {p_text(x['p_holm'])}" for x in found) + " |")
-        lines += ["", "p: Holm within the family of that column; for `temporary`, `other` and the hour terms it is the joint test.", "",
+        curves = [swing(next(t["odds"] for t in x["tests"] if t["characteristic"] == "hour")) for x in (e, *others)]
+        lines += ["| hour, highest against lowest | " + " | ".join(f"{v:.3f}" for v in curves) + " |", "",
+                  "p: Holm within the family of that column; for `temporary`, `other` and the hour terms it is the joint test. The last "
+                  "row has no interval and cannot be under 1, so it tends to be too large.", "",
                   "### Sensitivity (editor level)", "",
                   "| characteristic | effect | main | without busiest pages | unknown as not observed |", "|---|---|---|---|---|"]
         for kind in ("editor_numeric", "editor_categorical"):
@@ -392,7 +395,8 @@ def main(argv=None):
     path = db.resolve_path(args.db)
     dataset = db.verify(path)
     conn, out = db.open_readonly(path), Path(args.out)
-    record = {"made_at": q2.now(), "dataset_sha256": dataset, "versions": {**q1.versions(), "statsmodels": statsmodels.__version__}, "period": [START, END],
+    record = {"made_at": q2.now(), "dataset_sha256": dataset,
+              "versions": {**q1.versions(), "statsmodels": statsmodels.__version__}, "period": [START, END],
               "bootstrap": BOOTSTRAP, "seed": SEED, "source_sha256": db.sha256(__file__), "wikis": {}}
     for wiki in config.WIKIS:
         print(wiki, flush=True)

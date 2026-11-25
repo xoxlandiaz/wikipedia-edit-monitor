@@ -1,6 +1,6 @@
 # Test results (15-18 November 2026)
 
-A later additional check on 9-14 November, kept apart from these results: `docs/unseen_days_results.md`. It also found that
+A later additional check on 9-14 November, kept apart from these results: `docs/unseen_days_results.md`. It also notes that
 no page creation was observed with the tag, which affects how the Isolation Forest results below are read.
 
 Evaluated once, after the freeze (2026-11-25T19:32:48.698810+00:00; `docs/freeze_record.md`): Q2 at 2026-11-25T19:35:55.803133+00:00, Q1 at 2026-11-25T19:36:03.446905+00:00. 

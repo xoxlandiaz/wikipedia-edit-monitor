@@ -169,7 +169,7 @@ def load_or_none(path=None):
     """For the running application: the model check is optional, a damaged file must not stop the collector."""
     try:
         return load(path)
-    except HistoryError as exc:
+    except (HistoryError, OSError, RecursionError) as exc:
         log.error("%s; the model check page is switched off", exc)
         return None
 
