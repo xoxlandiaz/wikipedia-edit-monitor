@@ -1,3 +1,13 @@
 {% macro pips(bits, texts) %}<span class="pips" role="img" tabindex="0" aria-label="{{ bits.count('1') }} of 5 warning signs{% for t in texts %}{% if bits[loop.index0] == '1' %}; {{ t }}{% endif %}{% endfor %}" data-tip="{{ bits.count('1') }} of 5 warning signs{% for t in texts %}{% if bits[loop.index0] == '1' %}&#10;{{ 'baseline' }}&#9;&#9;{{ t }}{% endif %}{% endfor %}">{% for b in bits %}<i{{ ' class=on'|safe if b == '1' }}></i>{% endfor %}</span>{% endmacro %}
 {% macro outcome(state) %}<span class="state">{% if state == 'tag_observed' %}<b>✓ tagged</b>{% elif state == 'tag_not_observed' %}– not tagged{% else %}? unknown{% endif %}</span>{% endmacro %}
 {% macro verdict(v) %}{{ {'above': 'better than the rule', 'below': 'worse than the rule', 'no difference shown': 'no difference shown'}[v] }}{% endmacro %}
+{% macro livechart(c, label, id) %}{% if c.empty %}<p class="note empty-chart">No data in this period yet.</p>{% else %}<svg class="chart live" viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ label }}; the numbers are in the table under the chart">
+{% for v, y in c.ticks %}<line class="{{ 'base' if loop.first else 'grid' }}" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ y }}" y2="{{ y }}"/><text class="tick" x="{{ c.left - 6 }}" y="{{ y + 4 }}" text-anchor="end">{{ v }}</text>{% endfor %}
+{% for b in c.bars %}<rect class="f-{{ b.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}"/>{% endfor %}
+{% for p in c.paths %}<path class="l-{{ p.cls }}{{ ' dashed' if p.dashed }}" d="{{ p.d }}"/>{% endfor %}
+{% for m in c.marks %}<text class="mark" x="{{ m.x }}" y="{{ m.y }}" text-anchor="middle">▼</text>{% endfor %}
+{% for l in c.labels %}<text x="{{ l.x }}" y="{{ c.bottom + 17 }}" text-anchor="middle">{{ l.text }}</text>{% endfor %}
+{% for t in c.tips %}<rect class="hit" x="{{ t.x }}" y="{{ c.top }}" width="{{ t.w }}" height="{{ c.bottom - c.top }}" data-tip="{{ t.tip }}"/>{% endfor %}
+</svg>
+<details class="numbers" id="n-{{ id }}"><summary>Numbers of this chart</summary><div class="wrap"><table><thead><tr><th scope="col">period (UTC)</th>{% for h in c.headers %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for r in c.table %}<tr><th scope="row">{{ r[0] }}</th>{% for v in r[1:] %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>{% endif %}{% endmacro %}
+{% macro legend(c) %}<div class="legend">{% for cls, name in c.legend %}<span><i class="b-{{ cls }}"></i>{{ name }}</span>{% endfor %}</div>{% endmacro %}

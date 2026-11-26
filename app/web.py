@@ -9,7 +9,7 @@ from werkzeug.exceptions import HTTPException, SecurityError
 
 from analysis import features
 
-from . import charts, config, history, live_db, queries
+from . import charts, config, history, live_charts, live_db, queries
 from .signs import SIGNS, signs
 
 
@@ -126,9 +126,20 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
         flash("Judgement stored.")
         return redirect(url_for("edit", wiki=wiki, rev_id=rev_id))
 
+    totals = {}                              # all-time totals of the reloaded part, see queries.status
+
     @app.get("/monitor")
     def monitor():
-        return render_template("monitor.html", s=queries.status(conn(), bundle, state, clock()), info=bundle.info)
+        now = clock()
+        return render_template("monitor.html", s=queries.status(conn(), bundle, state, now),
+                               c=live_charts.build(conn(), bundle, now), totals_minutes=config.TOTALS_S // 60, info=bundle.info)
+
+    @app.get("/monitor/live")
+    def monitor_live():
+        """The part of the monitor that the page reloads every minute."""
+        now = clock()
+        return render_template("monitor_live.html", s=queries.status(conn(), bundle, state, now, totals),
+                               c=live_charts.build(conn(), bundle, now), totals_minutes=config.TOTALS_S // 60)
 
     def history_args():
         """Wiki, method and day of the results page; a day is written as 2026-11-09."""

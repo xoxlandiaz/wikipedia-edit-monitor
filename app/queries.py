@@ -143,16 +143,23 @@ def health(conn, now, state=None):
             >= config.MIN_COVERAGE * config.HISTORY_HOURS * 3600, "sessions": sessions}
 
 
-def status(conn, bundle, state=None, now=None):
-    """Everything the monitor shows."""
+def status(conn, bundle, state=None, now=None, totals=None):
+    """Everything the monitor shows. With `totals` (a dict kept by the caller), the two all-time totals that read the
+    whole database (labels, categories) are reused for TOTALS_S seconds; the page that reloads every minute uses this."""
     now = time.time() if now is None else now
+    if totals is not None and "at" in totals and 0 <= now - totals["at"] < config.TOTALS_S:
+        labels, categories, totals_at = totals["labels"], totals["categories"], totals["at"]
+    else:
+        labels, categories, totals_at = rows(conn, LABELS), rows(conn, CATEGORIES), now
+        if totals is not None:
+            totals.update(at=now, labels=labels, categories=categories)
     start = float(conn.execute("SELECT value FROM collection_meta WHERE key = 'collection_start'").fetchone()[0])
     versions = baseline_versions(bundle)
     waiting = len(pending(conn, bundle, 10_000, now - config.PENDING_HOURS * 3600))
     return {
         "collection_start": start, **health(conn, now, state), "gaps": rows(conn, GAPS), "quarantine": rows(conn, QUARANTINE),
-        "labels": rows(conn, LABELS), "hourly": rows(conn, HOURLY, (*versions, now - 24 * 3600)),
-        "categories": rows(conn, CATEGORIES), "judgements": rows(conn, JUDGEMENTS),
+        "labels": labels, "hourly": rows(conn, HOURLY, (*versions, now - 24 * 3600)),
+        "categories": categories, "totals_at": totals_at, "judgements": rows(conn, JUDGEMENTS),
         "score_lag": rows(conn, SCORE_LAG, versions), "waiting_for_score": waiting,
         "bursts": {w: burst(conn, w, now) for w in config.WIKIS},
         "state": dict(state or {}), "model_status": bundle.info["status"], "model_digest": bundle.digest}

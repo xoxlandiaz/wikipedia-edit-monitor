@@ -1,0 +1,34 @@
+{% import "parts.html" as ui %}
+{% macro table(headers, items) %}<div class="wrap"><table><thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for r in items %}<tr>{% for h in headers %}<td>{% set v = r[h] %}{% if v is none %}-{% elif h.endswith('_at') or h.endswith('_ts') or h == 'hour' or h == 'last_received' %}{{ v|utc }}{% elif v is float %}{{ '%.1f'|format(v) }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ headers|length }}">none</td></tr>{% endfor %}</tbody></table></div>{% endmacro %}
+{% macro pair(key, label) %}<div class="pair">{% for w in wikis %}{% set x = c.wikis[w][key] %}<figure><figcaption>{{ {'enwiki': 'English', 'ruwiki': 'Russian'}[w] }} Wikipedia{{ caller(x) }}</figcaption>{{ ui.livechart(x, label ~ ', ' ~ w, key ~ '-' ~ w) }}</figure>{% endfor %}</div>{{ ui.legend(c.wikis[wikis[0]][key]) }}{% endmacro %}
+<p class="note">Numbers of {{ c.updated_at|utc }}, computed from the live database at each update; the edits-stored tile and the label and category tables are recomputed every {{ totals_minutes }} minutes (last {{ s.totals_at|utc }}). The results of the frozen models are on the model check page and are never recomputed. Each wiki has its own scale.</p>
+{% if s.collector_error %}<p class="warn">The collector stopped: {{ s.collector_error }}</p>{% endif %}
+{% if s.state.error %}<p class="warn">Scorer problem, retrying: {{ s.state.error }}</p>{% endif %}
+{% if s.state.failed %}<p class="warn">{{ s.state.failed }} edits could not be scored; see the log.</p>{% endif %}
+<div class="tiles">
+<div class="tile"><span>Collector</span><b>{{ 'running' if s.collector_running else 'not running' }}</b><small>{{ '%.1f'|format(s.history_hours) }} h of the last 168 h were collected</small></div>
+<div class="tile"><span>Edits stored</span><b>{{ '{:,}'.format(s.labels|sum(attribute='edits')) }}</b><small>{% for r in s.labels %}{{ r.wiki }} {{ '{:,}'.format(r.edits) }}{{ ', ' if not loop.last }}{% endfor %}</small></div>
+<div class="tile"><span>Waiting for a score</span><b>{{ s.waiting_for_score }}</b><small>mean delay since the start: {% for r in s.score_lag %}{{ r.wiki }} {{ '%.1f'|format(r.mean_lag) }} s{{ ', ' if not loop.last }}{% endfor %}</small></div>
+{% for w, b in s.bursts.items() %}<div class="tile"><span>Bursts, {{ w }}</span><b>{% if b is none %}not known{% else %}{{ 'BURST' if b.burst else 'normal' }}{% endif %}</b><small>{% if b is none %}the last 25 h were not fully collected{% else %}last hour {{ '%.1f'|format(b.recent) }} edits without bot flag per 15 min, usually {{ '%.1f'|format(b.usual) }}{% endif %}</small></div>{% endfor %}
+</div>
+<section class="card"><h2>Edits arriving, last 24 hours</h2><p class="note">Per closed 15-minute window of receipt (UTC); the window still open is left out. In the bars a bot edit has the event's bot flag or comes from an account in the bot group. ▼ marks the last hour when the burst check fires; like the tiles above, the burst check counts edits without the event's bot flag, so it can differ a little from the blue bars.</p>
+{% call(x) pair('flow', 'Stacked bars of human and bot edits per 15 minutes') %}: {{ '{:,}'.format(x.total) }} edits{% endcall %}</section>
+<section class="card"><h2>What the review queues hold</h2><p class="note">Each queue is the 100 highest scores of the last 24 hours; the lines count its edits by hour of receipt (UTC; the first and the last hour are partial). Dashed: the same 100 spread like all scored edits. Far above it, a method is picking edits from one hour. The baseline has few distinct scores and orders equal scores newest first, so it leans to the last hours.</p>
+{% call(x) pair('queue', 'Lines of queue edits per hour for each method') %}: {{ '{:,}'.format(x.scored) }} edits scored{% endcall %}</section>
+<section class="card"><h2>Delay from receipt to score, last 24 hours</h2><p class="note">Seconds between receipt and the stored baseline score, by hour of receipt (UTC). The mean in the title is over all edits scored in these 24 hours.</p>
+{% call(x) pair('lag', 'Lines of mean and longest delay per hour') %}{% if x.mean is not none %}: mean {{ '%.1f'|format(x.mean) }} s{% endif %}{% endcall %}</section>
+<section class="card"><h2>Accounts of human edits, last 24 hours</h2><p class="note">"pending": the account was not checked yet; "other": the check gave no category or an IP address. Human: neither the bot flag nor the bot group.</p>
+<div class="pair">{% for w in wikis %}{% set a = c.wikis[w].accounts %}<figure><figcaption>{{ {'enwiki': 'English', 'ruwiki': 'Russian'}[w] }} Wikipedia: {{ '{:,}'.format(a.total) }} edits</figcaption>
+{% if a.total %}<div class="share" aria-hidden="true">{% for p in a.parts if p.edits %}<span class="a-{{ p.cls }}" style="flex:{{ p.edits }}" data-tip="{{ p.name }}&#10;&#9;{{ '{:,}'.format(p.edits) }}&#9;edits, {{ '%.1f'|format(p.share) }} %"></span>{% endfor %}</div>
+<div class="legend">{% for p in a.parts %}<span><i class="box a-{{ p.cls }}"></i>{{ p.name }} {{ '{:,}'.format(p.edits) }} ({{ '%.1f'|format(p.share) }} %)</span>{% endfor %}</div>{% else %}<p class="note">No human edit in this period yet.</p>{% endif %}</figure>{% endfor %}</div></section>
+<section class="card"><h2>Labels by day of receipt</h2><p class="note">The revert tag is recorded at the first successful check 48-54 hours after the edit, so edits of roughly the last two days are "not checked yet". "unknown": no successful check in that time. UTC days, last 14.</p>
+{% call(x) pair('labels', 'Stacked bars of label states per day') %}{% endcall %}</section>
+<details class="card" id="tables"><summary>Totals since the start of the database</summary>
+<h3>Edits and labels</h3>{{ table(['wiki','edits','tag_observed','tag_not_observed','unknown','waiting','last_received'], s.labels) }}
+<h3>Edits per hour (last 24 h; bots: the event's bot flag)</h3>{{ table(['wiki','hour','edits','bots','scored'], s.hourly) }}
+<h3>Delay from receipt to score, seconds</h3>{{ table(['wiki','scored','mean_lag','max_lag'], s.score_lag) }}
+<h3>Sessions</h3>{{ table(['session_id','started_at','ended_at','end_reason','events_seen','events_stored','duplicates','quarantined'], s.sessions) }}
+<h3>Gaps</h3>{{ table(['kind','gap_start_ts','gap_end_ts','seconds'], s.gaps) }}
+<h3>Quarantined events</h3>{{ table(['reason','n'], s.quarantine) }}
+<h3>Editor categories (edits without bot flag)</h3>{{ table(['wiki','category','edits','editors'], s.categories) }}
+<h3>Patroller judgements</h3>{{ table(['wiki','judgement','n'], s.judgements) }}</details>

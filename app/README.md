@@ -35,7 +35,7 @@ git-ignored; the database cannot be continued without its key). No account, key 
 | `python -m app build-history` | make `app/history_files/history.json` from `data/analysis` and the assessed database (read-only, hash checked) |
 
 Pages: `/` review queue, `/edit/<wiki>/<rev_id>` one edit with its warning signs and the judgement form, `/monitor`
-collection monitor, `/results` model check on historical days (works without any live data). JSON: `/api/queue?wiki=ruwiki&method=baseline&hours=24`, `/api/status`,
+collection monitor with live charts (its part `/monitor/live` is reloaded by the page every minute), `/results` model check on historical days (works without any live data). JSON: `/api/queue?wiki=ruwiki&method=baseline&hours=24`, `/api/status`,
 `/api/history?wiki=enwiki&method=baseline&day=2026-11-09`.
 
 ## Test specification
@@ -82,14 +82,24 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
 * **The assessed database is never used.** The application accepts only an open database whose dataset is
   `smoke_test` (the collector's name for a non-assessed one); others are refused after a read-only look.
 
+* **Live monitor charts** (`app/live_charts.py`), recomputed from the live database at every request, each wiki apart:
+  human and bot edits per closed 15-minute window of the last 24 h (bot: the event's flag or the bot group; the open
+  window is left out; ▼ marks the last hour when the burst check fires); edits of each method's current queue by hour
+  of receipt against the same 100 spread like all scored edits; delay from receipt to the baseline score per hour; the
+  account categories of human edits of the last 24 h; label states by UTC day of receipt over 14 days, with `unknown`
+  and "not checked yet" kept apart. They describe the collection and the queue, not model quality: the frozen results
+  are only on `/results` and never recomputed. On the real data volume (one day of enwiki, 14 days of labels) the
+  slowest query takes about 1 s.
 * **Model check.** `/results` shows how the frozen models ranked days they had never seen: 9-14 November (additional
   check, decided after the test was read) and 15-18 November (test), never combined. The file is made only from rankings
   and outcomes that equal the recorded ones; building refuses otherwise. It opens on the first unseen day and the baseline,
   fixed in `docs/unseen_days_protocol.md`. It holds no editor name, identifier or comment; titles of edits with an unknown
   outcome (mostly deleted pages) are left out. It is not anonymous: a revision number leads to its editor on Wikipedia, and
   a page deleted after the label check keeps its title. The assessed database is opened read-only, and only to build the file.
-* **Pages** use one stylesheet and one small script from `app/static` (no external resource). The script only shows
-  tooltips; their content is also in the page (table, labels for screen readers) and everything works without it. A missing
+* **Pages** use one stylesheet and two small scripts from `app/static` (no external resource). `tips.js` shows
+  tooltips; their content is also in the page (table, labels for screen readers) and everything works without it.
+  `live.js` reloads the live part of the monitor every 60 s while the tab is visible, can be paused, and inserts the
+  returned HTML as nodes without running scripts; without it the page is reloaded by hand. A missing
   or damaged history file switches this page off, not the application. Light and dark follow the system.
 
 ## Limitations
