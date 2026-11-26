@@ -304,7 +304,7 @@ def test_later_modules_are_allowed_but_edits_are_not(tmp_path):
     then = q1.file_hashes()
     package = tmp_path / "package"
     shutil.copytree(Path(q2.__file__).parent, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
-    (package / "q3.py").write_text("x = 1\n")
+    (package / "later_module.py").write_text("x = 1\n")
     (package / "audit.py").write_text("x = 1\n")
     assert q1.changed_files(then) == q1.changed_files(then, package) == []
     names = [n for n in then if n not in ("audit.py", "labels.py")]
@@ -439,7 +439,7 @@ def alter(table, sql, *args):
     ("UPDATE features SET edits_7d = edits_7d + 1 WHERE part = 'train'", "training or validation rows"),
     ("UPDATE build_info SET value = json_set(value, '$.\"features.py\"', 'x') WHERE key = 'source_files_sha256'", "other code"),
     ("DELETE FROM build_info WHERE key = 'source_files_sha256'", "other code"),
-    ("UPDATE build_info SET value = json_set(value, '$.\"audit.py\"', 'x', '$.\"q3.py\"', 'y') "
+    ("UPDATE build_info SET value = json_set(value, '$.\"audit.py\"', 'x', '$.\"later_module.py\"', 'y') "
      "WHERE key = 'source_files_sha256'", None),
 ])
 def test_test_features_must_be_complete_and_made_by_the_frozen_code(world, monkeypatch, sql, message):

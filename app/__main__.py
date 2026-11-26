@@ -1,4 +1,4 @@
-"""Command line: python -m app {init,collect,score,serve,run,build-models}"""
+"""Command line: python -m app {init,collect,score,serve,run,build-models,build-history}"""
 import argparse
 import logging
 import signal
@@ -6,7 +6,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import bundle, collecting, config, live_db, scoring
+from . import bundle, collecting, config, history, live_db, scoring
 
 
 def handle_stop_signals(handler):
@@ -30,7 +30,7 @@ def serve(args, models, key=None):
     state, stop = {}, threading.Event()
     live_db.open_live(args.db).close()
     # binds the port first: if it is taken, nothing else is started
-    server = make_server("127.0.0.1", args.port, create_app(models, args.db, state), threaded=True)
+    server = make_server("127.0.0.1", args.port, create_app(models, args.db, state, past=history.load_or_none()), threaded=True)
     threads = [threading.Thread(target=scoring.worker, name="scorer", daemon=True,
                                 args=(lambda: live_db.open_live(args.db), models, stop, state))]
     runner = None
@@ -68,12 +68,18 @@ def main(argv=None):
     commands = {
         "init": "create the live database", "collect": "collect new edits for some minutes",
         "score": "score the edits that have no score yet", "serve": "web page and scorer, without the collector",
-        "run": "collector, scorer and web page together", "build-models": "make the model bundle from data/analysis"}
+        "run": "collector, scorer and web page together", "build-models": "make the model bundle from data/analysis",
+        "build-history": "make the file of historical days from data/analysis and the assessed database (read-only)"}
     for name, text in commands.items():
         s = sub.add_parser(name, help=text)
         if name == "build-models":
             s.add_argument("--analysis", type=Path, default=config.ROOT / "data" / "analysis")
             s.add_argument("--target", type=Path, default=config.BUNDLE)
+            continue
+        if name == "build-history":
+            s.add_argument("--db", help="assessed database (default: $WIKIMON_DB); opened read-only")
+            s.add_argument("--analysis", type=Path, default=config.ROOT / "data" / "analysis")
+            s.add_argument("--target", type=Path, default=config.HISTORY)
             continue
         s.add_argument("--db", type=Path, default=config.LIVE_DB)
         if name in ("init", "collect", "run"):
@@ -91,6 +97,9 @@ def main(argv=None):
     try:
         if args.cmd == "build-models":
             print(bundle.build(args.analysis, args.target))
+            return 0
+        if args.cmd == "build-history":
+            print(history.build(history.open_assessed(args.db), args.analysis, args.target))
             return 0
         models = bundle.load(args.bundle) if "bundle" in args else None
         key = None
@@ -110,7 +119,7 @@ def main(argv=None):
             return 1 if failed else 0
         if args.cmd in ("serve", "run"):
             serve(args, models, key)
-    except (live_db.LiveDbError, bundle.BundleError) as exc:
+    except (live_db.LiveDbError, bundle.BundleError, history.HistoryError) as exc:
         sys.exit(str(exc))
     except KeyboardInterrupt:
         sys.exit("interrupted")

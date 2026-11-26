@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LIVE_DB = ROOT / "data" / "live" / "live.sqlite"
 KEY_FILE = ROOT / "data" / "live" / "hmac.key"          # created on first use, git-ignored
 BUNDLE = Path(__file__).resolve().parent / "model_files" / "live_models.joblib"
+HISTORY = Path(__file__).resolve().parent / "history_files" / "history.json"
 DATASET = "smoke_test"                                  # the collector's name for a non-assessed database
 CONTACT = "UDE5014CM student project (Wikipedia Edit Behaviour Monitor)"
 

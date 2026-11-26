@@ -175,3 +175,17 @@ Limits to state with the results: training edits are a cold start (36-38 % have 
 100 % in validation; 38 % against 20 % have no labelled earlier edit on English, 31 % against 13 % on Russian), so
 the detectors partly score collection age. Baseline ranks inside a tie are arbitrary. On 4 Nov about three hours
 of outcomes are missing.
+
+## Additional evaluation on 9-14 November
+
+`.venv/bin/python -m analysis.unseen --features`, then `--run` (once). The frozen Q2 models rank six gap days that were not
+used for anything; rules in `docs/unseen_days_protocol.md`, results in `docs/unseen_days_results.md`. Needs the frozen Q2
+and its test result, the same code, models and library versions. It writes `q2_unseen_ranking.json` before it reads an
+outcome, and `q2_unseen.json`. A robustness check decided after the test was read: nothing is pooled or changed.
+
+## Q3: edit characteristics and the tag
+
+`.venv/bin/python -m analysis.q3` (about a minute) reads the 27 complete days and writes `q3.json` and `q3.md`;
+`.venv/bin/python -m analysis.figures` draws `docs/figures/` from it. Rules in `docs/q3_protocol.md`, results and differences
+from the protocol in `docs/q3_results.md`. Editor-level tests (each editor counted once) and the edit-level model
+(logistic GEE with working independence, clustered by editor) are kept apart; Holm within each family per wiki.

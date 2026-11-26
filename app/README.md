@@ -32,9 +32,11 @@ git-ignored; the database cannot be continued without its key). No account, key 
 | `python -m app score` | score everything without a score that was received after the models became available |
 | `python -m app serve` | page and scorer without the collector |
 | `python -m app build-models` | make `app/model_files/live_models.joblib` from `data/analysis` |
+| `python -m app build-history` | make `app/history_files/history.json` from `data/analysis` and the assessed database (read-only, hash checked) |
 
 Pages: `/` review queue, `/edit/<wiki>/<rev_id>` one edit with its warning signs and the judgement form, `/monitor`
-collection monitor. JSON: `/api/queue?wiki=ruwiki&method=baseline&hours=24`, `/api/status`.
+collection monitor, `/results` model check on historical days (works without any live data). JSON: `/api/queue?wiki=ruwiki&method=baseline&hours=24`, `/api/status`,
+`/api/history?wiki=enwiki&method=baseline&day=2026-11-09`.
 
 ## Test specification
 
@@ -79,6 +81,16 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
   `app collect`; do not start `python -m wikimon` on the live database.
 * **The assessed database is never used.** The application accepts only an open database whose dataset is
   `smoke_test` (the collector's name for a non-assessed one); others are refused after a read-only look.
+
+* **Model check.** `/results` shows how the frozen models ranked days they had never seen: 9-14 November (additional
+  check, decided after the test was read) and 15-18 November (test), never combined. The file is made only from rankings
+  and outcomes that equal the recorded ones; building refuses otherwise. It opens on the first unseen day and the baseline,
+  fixed in `docs/unseen_days_protocol.md`. It holds no editor name, identifier or comment; titles of edits with an unknown
+  outcome (mostly deleted pages) are left out. It is not anonymous: a revision number leads to its editor on Wikipedia, and
+  a page deleted after the label check keeps its title. The assessed database is opened read-only, and only to build the file.
+* **Pages** use one stylesheet and one small script from `app/static` (no external resource). The script only shows
+  tooltips; their content is also in the page (table, labels for screen readers) and everything works without it. A missing
+  or damaged history file switches this page off, not the application. Light and dark follow the system.
 
 ## Limitations
 

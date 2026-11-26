@@ -9,21 +9,8 @@ from werkzeug.exceptions import HTTPException, SecurityError
 
 from analysis import features
 
-from . import config, live_db, queries
-
-SIGNS = (
-    ("the account is not known to be permanent", lambda f, p: f["editor_category"] != "permanent"),
-    ("few edits by this editor in the last 7 days", lambda f, p: f["edits_7d"] <= p["max_edits_7d"]),
-    ("a large share of the page was removed", lambda f, p: f["size_rel"] <= -p["min_removed"]),
-    ("no edit summary", lambda f, p: f["empty_comment"] == 1),
-    ("earlier edits of this editor were often tagged",
-     lambda f, p: f["prior_tag_share"] is not None and f["prior_tag_share"] >= p["min_tag_share"]),
-)
-
-
-def signs(feature_row, params):
-    """The five signs of the baseline for one edit, with whether each is present."""
-    return [(text, bool(test(feature_row, params))) for text, test in SIGNS]
+from . import charts, config, history, live_db, queries
+from .signs import SIGNS, signs
 
 
 def choice(value, allowed, name):
@@ -49,12 +36,12 @@ def diff_url(row):
     return f"https://{row['wiki'][:2]}.wikipedia.org/w/index.php?diff={int(row['rev_id'])}{old}"
 
 
-def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.time):
+def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.time, past=None):
     app = Flask(__name__)
     app.config.update(SECRET_KEY=secret_key or secrets.token_hex(32), SESSION_COOKIE_SAMESITE="Lax",
                       SESSION_COOKIE_HTTPONLY=True, MAX_CONTENT_LENGTH=16 * 1024,
                       TRUSTED_HOSTS=["127.0.0.1", "localhost"])
-    app.jinja_env.globals.update(diff_url=diff_url, wikis=config.WIKIS, methods=config.METHODS)
+    app.jinja_env.globals.update(diff_url=diff_url, wikis=config.WIKIS, methods=config.METHODS, names=charts.NAMES)
     app.jinja_env.filters["utc"] = lambda ts: "-" if ts is None else \
         datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
@@ -142,6 +129,35 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
     @app.get("/monitor")
     def monitor():
         return render_template("monitor.html", s=queries.status(conn(), bundle, state, clock()), info=bundle.info)
+
+    def history_args():
+        """Wiki, method and day of the results page; a day is written as 2026-11-09."""
+        wiki = choice(request.args.get("wiki", history.FIRST_VIEW[0]), config.WIKIS, "wiki")
+        method = choice(request.args.get("method", history.FIRST_VIEW[1]), config.METHODS, "method")
+        days = {charts.iso(d): d for d in past.days}
+        return wiki, method, days[choice(request.args.get("day", min(days)), days, "day")]
+
+    @app.get("/results")
+    def results():
+        if past is None:
+            return render_template("results.html", past=None)
+        wiki, method, day = history_args()
+        now = past.by[wiki, day]
+        return render_template(
+            "results.html", past=past, wiki=wiki, method=method, day=day, day_text=charts.iso(day), now=now,
+            own=now["methods"][method], rows=past.top(wiki, day, method), iso=charts.iso,
+            day_name=charts.day_name(day, year=True), c=charts.lines(past, wiki, config.METHODS),
+            sign_texts=[text for text, _ in SIGNS], timeline=charts.timeline(past))
+
+    @app.get("/api/history")
+    def api_history():
+        if past is None:
+            abort(404, "the file with the historical days is missing")
+        wiki, method, day = history_args()
+        now = past.by[wiki, day]
+        return jsonify(wiki=wiki, method=method, day=charts.iso(day), part=now["period"], base_rate=now["base_rate"],
+                       summary=past.summary[now["period"]]["wikis"][wiki]["methods"][method],
+                       edits=past.top(wiki, day, method))
 
     @app.get("/api/queue")
     def api_queue():
