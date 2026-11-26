@@ -241,7 +241,7 @@ def test_a_damaged_file_switches_off_the_page_and_nothing_else(live, models, mad
         history.load(path)
     assert history.load_or_none(path) is None and "switched off" in caplog.text
     client = web.create_app(models, live.path, past=history.load_or_none(path)).test_client()
-    assert client.get("/results").status_code == 200 and client.get("/").status_code == 200
+    assert client.get("/results").status_code == 200 and client.get("/").status_code == client.get("/queue").status_code == 200
 
 
 @pytest.mark.parametrize("what", ["unreadable", "deep"])

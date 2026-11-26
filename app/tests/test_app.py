@@ -50,7 +50,7 @@ def test_new_edit_is_collected_scored_shown_and_judged(live, models, client):
     row, = queue(client)
     # temporary account, few edits, no summary: three signs of five
     assert (row["rev_id"], row["category"], row["score"]) == (10, "temporary", 3.0)
-    assert "Example &lt;b&gt;page&lt;/b&gt;" in client.get("/").text
+    assert "Example &lt;b&gt;page&lt;/b&gt;" in client.get("/queue").text
 
     path = "/edit/enwiki/10"
     page = client.get(path).text
@@ -464,7 +464,7 @@ def test_queue_order_period_and_size(live, models, client):
 def test_invalid_query_is_rejected(client, query):
     reply = client.get("/api/queue?" + query)
     assert reply.status_code == 400 and reply.json["error"]
-    assert client.get("/?" + query).status_code == 400
+    assert client.get("/queue?" + query).status_code == 400
 
 
 def test_judgement_is_validated_and_kept_apart_from_labels(live, models, client):
@@ -554,7 +554,7 @@ def test_monitor_reports_the_state_of_collection(live, models, client):
     assert s["labels"][0]["edits"] == 2 and s["bursts"] == {"enwiki": None, "ruwiki": None}
     live.score(models)
     assert client.get("/api/status").json["waiting_for_score"] == 0
-    assert "not running" in client.get("/monitor").text and "Draft models" in client.get("/").text
+    assert "not running" in client.get("/monitor").text and "Draft models" in client.get("/queue").text
 
 
 def test_burst_compares_the_last_hour_with_the_day_before(live):
@@ -628,7 +628,8 @@ def test_database_caught_in_a_checkpoint_is_read_again(live, monkeypatch):
 
 def test_missing_or_broken_database_is_explained(tmp_path, models):
     client = web.create_app(models, tmp_path / "none.sqlite").test_client()
-    assert client.get("/").status_code == 503 and "python -m app init" in client.get("/api/status").json["error"]
+    assert client.get("/").status_code == client.get("/queue").status_code == 503
+    assert "python -m app init" in client.get("/api/status").json["error"]
     bad = tmp_path / "bad.sqlite"
     bad.write_text("not a database")
     with pytest.raises(live_db.LiveDbError, match="not a collector database"):

@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block title %}Live edits{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='home.js') }}" defer></script>{% endblock %}
+{% block body %}
+<div><h1>Wikipedia, edited right now</h1>
+<p class="lead">Each title is an edit of English or Russian Wikipedia received by the collector in the last seconds. Click a title to see the edit and its scores.</p></div>
+{% if status.collector_error %}<p class="warn">The collector stopped: {{ status.collector_error }}</p>{% endif %}
+<p class="warn" id="home-stopped"{{ ' hidden' if status.collector_running else '' }}>The collector is not running, so no new edits arrive; the page shows them again when it runs.</p>
+<section class="card stage-card" id="home" data-every="{{ every }}" data-charts-every="{{ charts_every }}"
+         data-recent="{{ url_for('api_recent') }}" data-pulse="{{ url_for('api_pulse') }}" data-edit="{{ url_for('edit', wiki='WIKI', rev_id=0) }}">
+<div class="stage" id="stage" aria-hidden="true">
+<svg class="globe" id="globe" viewBox="0 0 200 200" focusable="false">
+<defs>
+<radialGradient id="globe-shade" cx="38%" cy="32%" r="75%"><stop offset="0" class="g1"/><stop offset=".6" class="g2"/><stop offset="1" class="g3"/></radialGradient>
+<clipPath id="globe-clip"><circle cx="100" cy="100" r="80"/></clipPath>
+</defs>
+<circle class="pulse" id="globe-pulse" cx="100" cy="100" r="80"/>
+<circle cx="100" cy="100" r="80" fill="url(#globe-shade)"/>
+<g clip-path="url(#globe-clip)" class="seams">
+<ellipse cx="100" cy="100" rx="28" ry="80"/><ellipse cx="100" cy="100" rx="58" ry="80"/><line x1="100" y1="20" x2="100" y2="180"/>
+<path d="M0 38 Q100 64 200 38"/><path d="M0 66 Q100 92 200 66"/><path d="M0 104 Q100 124 200 104"/><path d="M0 140 Q100 158 200 140"/>
+<path class="gap" d="M100 20 A80 80 0 0 1 159.4 46.4 Q129.7 51 100 51 Z"/>
+</g>
+<g class="glyphs" clip-path="url(#globe-clip)">
+<text x="78" y="45" transform="rotate(-14 78 45)">Ω</text><text x="113" y="78" transform="rotate(4 113 78)">W</text>
+<text x="62" y="96" transform="rotate(-8 62 96)">И</text><text x="148" y="98" transform="rotate(16 148 98)">Ж</text>
+<text x="87" y="132" transform="rotate(-3 87 132)">ש</text><text x="132" y="136" transform="rotate(10 132 136)">維</text>
+<text x="44" y="130" transform="rotate(-22 44 130)">ع</text><text x="106" y="166" transform="rotate(2 106 166)">ক</text>
+</g>
+<circle class="rim" cx="100" cy="100" r="80"/>
+</svg>
+<p class="stage-count" id="stage-count"></p>
+</div>
+<noscript><p class="note">The live view needs JavaScript. The <a href="{{ url_for('index') }}">review queue</a> works without it.</p></noscript>
+<div class="livebar"><button type="button" id="home-toggle" aria-pressed="false" hidden>Pause</button><span class="note" id="home-state" role="status"></span></div>
+<div class="legend"><span><i class="box w-enwiki"></i>English Wikipedia</span><span><i class="box w-ruwiki"></i>Russian Wikipedia</span><span><i class="box w-bot"></i>bot edit (grey, italic)</span><span>larger text: larger change in bytes; bold: new page</span></div>
+</section>
+<div class="tiles" id="home-tiles">
+<div class="tile"><span>Edits in the last closed minute</span><b id="t-last">-</b><small class="home-wikis">enwiki · ruwiki</small></div>
+<div class="tile"><span>Edits in the last {{ minutes }} minutes</span><b id="t-hour">-</b><small class="home-wikis">enwiki · ruwiki</small></div>
+<div class="tile"><span>Bot share, last {{ minutes }} minutes</span><b id="t-bots">-</b><small>enwiki · ruwiki; bot flag or bot group</small></div>
+<div class="tile"><span>Shown on this page</span><b id="t-shown">0</b><small id="t-shown-note">since you opened it</small></div>
+</div>
+<section class="card"><h2>Edits per minute, last {{ minutes }} minutes</h2>
+<p class="note">Per closed minute of receipt (UTC), human and bot edits stacked; the minute still open is left out. Each wiki has its own scale. A minute in which the collector was not running counts no edits; the collection monitor lists the gaps. Updated every {{ charts_every }} seconds.</p>
+<div class="pair" id="pulse-charts"><figure id="pulse-enwiki"><figcaption>English Wikipedia</figcaption></figure><figure id="pulse-ruwiki"><figcaption>Russian Wikipedia</figcaption></figure></div>
+<div class="legend"><span><i class="box b-human"></i>human</span><span><i class="box b-bot"></i>bot</span></div></section>
+<section class="card"><h2>Latest edits</h2>
+<p class="note">The same edits as above, newest first, as a list that does not move.</p>
+<ol class="latest" id="latest"></ol></section>
+<p class="note">Page titles come from Wikipedia; accounts are not shown. The globe is drawn for this project. Wikipedia is a trademark of the Wikimedia Foundation, which has no part in this project.</p>
+{% endblock %}

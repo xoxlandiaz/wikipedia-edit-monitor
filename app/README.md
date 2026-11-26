@@ -34,8 +34,11 @@ git-ignored; the database cannot be continued without its key). No account, key 
 | `python -m app build-models` | make `app/model_files/live_models.joblib` from `data/analysis` |
 | `python -m app build-history` | make `app/history_files/history.json` from `data/analysis` and the assessed database (read-only, hash checked) |
 
-Pages: `/` review queue, `/edit/<wiki>/<rev_id>` one edit with its warning signs and the judgement form, `/monitor`
-collection monitor with live charts (its part `/monitor/live` is reloaded by the page every minute), `/results` model check on historical days (works without any live data). JSON: `/api/queue?wiki=ruwiki&method=baseline&hours=24`, `/api/status`,
+Pages: `/` live edits (titles of the edits of the last seconds around a globe drawn for this project, edits per minute of
+the last hour per wiki; the page asks `/api/recent` every 3 s and `/api/pulse` every 15 s), `/queue` review queue, `/edit/<wiki>/<rev_id>` one edit with its warning signs and the judgement form, `/monitor`
+collection monitor with live charts (its part `/monitor/live` is reloaded by the page every minute), `/results` model check on historical days (works without any live data). JSON: `/api/queue?wiki=ruwiki&method=baseline&hours=24`, `/api/status`, `/api/recent?since=<unix seconds>` (at most the
+last 10 minutes and 300 edits: wiki, revision, title, receipt time, size change, new page, bot; no account),
+`/api/pulse` (human and bot edits per closed minute of the last 60, per wiki, and whether the collector runs),
 `/api/history?wiki=enwiki&method=baseline&day=2026-11-09`.
 
 ## Test specification
@@ -45,7 +48,7 @@ collection monitor with live charts (its part `/monitor/live` is reloaded by the
 | Purpose | a new edit is collected, stored once, scored at receipt and appears in the review queue |
 | Input | the live EventStreams feed (manual test); synthetic events (automated tests, no network) |
 | Automated | `python -m pytest app wikimon analysis` |
-| Manual | 1. `python -m app run`; 2. after a minute open `/`; 3. reload: new edits appear; 4. open one, store a judgement; 5. `/monitor` shows the counts, the delay and the session |
+| Manual | 1. `python -m app run`; 2. open `/`: titles appear around the globe and the charts fill; 3. `/queue` after a minute: new edits appear, reload adds more; 4. open one, store a judgement; 5. `/monitor` shows the counts, the delay and the session |
 | Accepted if | the edit count and the queue grow between two reloads; every stored non-bot edit gets one score per method; the judgement is shown in the queue; nothing is written to `edit_labels` by a judgement |
 | Failure cases | repeated event, invalid event, lost connection, bad edit in a batch, second collector, missing or wrong key, missing, wrong or closed database, missing, damaged or mismatched models, busy port, invalid query or form, interrupted initialisation, scorer or collector failure |
 

@@ -92,6 +92,12 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
         return render_template("error.html", code=503, message=message), 503
 
     @app.get("/")
+    def home():
+        return render_template("home.html", status=queries.health(conn(), clock(), state),
+                               every=config.HOME_POLL_S, charts_every=config.HOME_CHARTS_S,
+                               minutes=config.PULSE_MINUTES)
+
+    @app.get("/queue")
     def index():
         wiki, method, hours = queue_args()
         found = queries.queue(conn(), bundle, wiki, method, hours, now=clock())
@@ -174,6 +180,25 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
         wiki, method, hours = queue_args()
         return jsonify(wiki=wiki, method=method, hours=hours, model_status=bundle.info["status"],
                        edits=queries.queue(conn(), bundle, wiki, method, hours, now=clock()))
+
+    @app.get("/api/recent")
+    def api_recent():
+        """Edits received in the last seconds, for the home page; `since` is a receipt time (Unix seconds)."""
+        now = clock()
+        raw = request.args.get("since", "")
+        try:
+            since = float(raw) if raw else now - config.HOME_START_S
+        except ValueError:
+            abort(400, "since must be a time in Unix seconds")
+        if since != since or since in (float("inf"), float("-inf")):
+            abort(400, "since must be a time in Unix seconds")
+        return jsonify(now=now, edits=queries.recent(conn(), since, now))
+
+    @app.get("/api/pulse")
+    def api_pulse():
+        now = clock()
+        return jsonify(now=now, minutes=queries.pulse(conn(), now),
+                       collector_running=queries.health(conn(), now, state)["collector_running"])
 
     @app.get("/api/status")
     def api_status():

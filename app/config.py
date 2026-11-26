@@ -22,6 +22,12 @@ BURST_RATIO = 2.0                                       # edits in the closed ho
 HISTORY_HOURS = 168                                     # longest history a feature uses
 MIN_COVERAGE = 0.95                                     # share of a period the collector must have been running
 STALE_S = 300                                           # no heartbeat for this long: collector looks stopped
+RECENT_S = 600                                          # the home page asks for edits of at most the last 10 minutes
+RECENT_LIMIT = 300                                      # and at most this many per request
+HOME_POLL_S = 3                                         # the home page asks for new edits this often
+HOME_CHARTS_S = 15                                      # and for the charts of edits per minute this often
+HOME_START_S = 60                                       # on opening, it shows the edits of the last minute
+PULSE_MINUTES = 60                                      # closed minutes in the home page charts
 TOTALS_S = 300                                          # all-time totals of the reloaded monitor part are recomputed at most this often
 # Window features of a receipt window disturbed by collection (live only, added 2026-11-26 after the Q2 test):
 DOWNTIME_TOLERANCE_S = 90                               # more recorded collector downtime than this in the window,

@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script src="{{ url_for('static', filename='tips.js') }}" defer></script>{% block scripts %}{% endblock %}
 </head><body>
 <header class="top"><div><strong>Wikipedia Edit Behaviour Monitor</strong>
-{% for end, text in (('index', 'Review queue'), ('monitor', 'Collection monitor'), ('results', 'Model check')) %}<a href="{{ url_for(end) }}"{{ ' aria-current=page'|safe if request.endpoint == end }}>{{ text }}</a>
+{% for end, text in (('home', 'Live'), ('index', 'Review queue'), ('monitor', 'Collection monitor'), ('results', 'Model check')) %}<a href="{{ url_for(end) }}"{{ ' aria-current=page'|safe if request.endpoint == end }}>{{ text }}</a>
 {% endfor %}</div></header>
 <main>
 {% for m in get_flashed_messages() %}<p class="warn" role="status">{{ m }}</p>{% endfor %}
