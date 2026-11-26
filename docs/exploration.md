@@ -67,6 +67,7 @@ identical to `data/analysis/explore.md`.
 | `docs/figures/hour_weekday.png` | human edits by weekday and hour | exploration |
 | `docs/figures/sizes.png` | size change in bytes, tagged against not tagged | exploration |
 | `docs/figures/concentration.png` | Lorenz curves of editors and pages; tagged share by editor activity | exploration |
+| `docs/figures/bots.png` | bot and human edits by UTC hour; share of bot edits per bot account (`docs/bots.md`) | bot profile |
 
 Every figure shows each wiki on its own axes. The figures that use test-day outcomes (`q1_shares`, `q2_curves`,
 `q2_timeline`) only present the single test evaluation: `q2_curves` is drawn from `q2_test.json`, and for the other two

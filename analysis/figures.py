@@ -403,13 +403,55 @@ def q2_curves_figure(q2t):
     return fig
 
 
+def bots_figure(bots):
+    """Bot profile: when bots and humans edit (share per UTC hour on the median day; the summed bot line shows how a few
+    one-off runs dominate single hours), and how few bot accounts do the work."""
+    fig, axes = plt.subplots(2, 2, figsize=(10.5, 6.0))
+    for col, (wiki, r) in enumerate(bots["wikis"].items()):
+        ax = axes[0, col]
+        lines = (("human_median_day", "human edits, median day", BLUE, "-", 2),
+                 ("bot_median_day", "bot edits, median day", ORANGE, "--", 2),
+                 ("bot", "bot edits, all days summed", ORANGE, ":", 1.2))
+        for key, name, colour, style, width in lines:
+            c = np.asarray(r["hours"][key], float)
+            if not c.sum():
+                continue
+            ax.plot(range(24), 100 * c / c.sum(), color=colour, linestyle=style, linewidth=width, label=name)
+        ax.axhline(100 / 24, color=MUTED, linewidth=1, linestyle=(0, (1, 3)))
+        ax.set_xticks(range(0, 24, 3), [f"{h:02d}" for h in range(0, 24, 3)])
+        ax.set_xlim(0, 23)
+        ax.set_ylim(0, None)
+        ax.set_xlabel("hour of the edit (UTC)")
+        ax.set_ylabel("share of the day's edits, %")
+        ax.set_title(NAMES[wiki])
+        grid(ax)
+        ax = axes[1, col]
+        counts = np.asarray(r["accounts"].get("counts", []), float)
+        if not counts.sum():
+            ax.text(0.5, 0.5, "no bot edit", transform=ax.transAxes, ha="center", color=MUTED)
+            continue
+        shown = min(10, len(counts))
+        ax.bar(range(1, shown + 1), 100 * counts[:shown] / counts.sum(), color=ORANGE, width=0.7)
+        rest = 100 * counts[shown:].sum() / counts.sum()
+        ax.bar(shown + 1.5, rest, color=NEUTRAL, width=0.7)
+        ax.set_xticks(list(range(1, shown + 1)) + [shown + 1.5], [str(i) for i in range(1, shown + 1)] + [f"other {len(counts) - shown}\ntogether"])
+        ax.set_xlabel("bot accounts, most active first")
+        ax.set_ylabel("share of all bot edits, %")
+        grid(ax)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles + [plt.Line2D([], [], color=MUTED, linewidth=1, linestyle=(0, (1, 3)))], labels + ["even spread (1/24)"],
+               loc="upper center", ncol=4, frameon=False)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    return fig
+
+
 FIGURES = {"q3_odds.png": ("q3", odds_figure), "q3_hour.png": ("q3", hour_figure),
            "collection.png": ("explore", collection_figure), "categories.png": ("explore", categories_figure),
            "hour_weekday.png": ("explore", hour_weekday_figure), "sizes.png": ("explore", sizes_figure),
            "concentration.png": ("explore", concentration_figure), "q1_profiles.png": ("explore", q1_profiles_figure),
            "q1_shares.png": ("explore", q1_shares_figure), "q2_curves.png": ("q2_test", q2_curves_figure),
-           "q2_timeline.png": ("explore", timeline_figure)}
-SOURCES = {"q3": "q3.json", "q2_test": "q2_test.json", "explore": "explore.json"}
+           "q2_timeline.png": ("explore", timeline_figure), "bots.png": ("bots", bots_figure)}
+SOURCES = {"q3": "q3.json", "q2_test": "q2_test.json", "explore": "explore.json", "bots": "bots.json"}
 
 
 def draw(records, folder):
@@ -429,12 +471,12 @@ def draw(records, folder):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m analysis.figures")
-    parser.add_argument("--out", default=config.OUTPUT_DIR, help="folder with q3.json, q2_test.json and explore.json")
+    parser.add_argument("--out", default=config.OUTPUT_DIR, help="folder with q3.json, q2_test.json, explore.json and bots.json")
     parser.add_argument("--target", default="docs/figures")
     args = parser.parse_args(argv)
     missing = [f for f in SOURCES.values() if not (Path(args.out) / f).is_file()]
     if missing:
-        raise SystemExit(f"not found in {args.out}: {', '.join(missing)}; run `python -m analysis.q3` and `python -m analysis.explore`")
+        raise SystemExit(f"not found in {args.out}: {', '.join(missing)}; run `python -m analysis.q3`, `python -m analysis.explore` and `python -m analysis.bots`")
     records = {k: json.loads((Path(args.out) / f).read_text(encoding="utf-8")) for k, f in SOURCES.items()}
     for path in draw(records, Path(args.target)):
         print(path)
