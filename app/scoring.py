@@ -3,20 +3,30 @@
 Features come from `analysis.features.as_of`, which reads only rows dated before the edit was received. `scored_at`
 is the real time, a few seconds after receipt. A stored score is never changed, and an edit received before the models
 were available is never scored.
+
+Window features count edits by receipt time. After the collector was off, the windows of the outage are empty and the
+replay puts hours of edits into a few minutes: values never seen in training, which made both anomaly detectors fill
+their queues with the edits around a restart (26 Nov 2026). `live_features` therefore treats a disturbed window as
+unknown, like a window before the collection start; the anomaly detectors then use the training median
+(`q2_design`; the baseline uses no window feature). Live application only: the frozen Q2 features and results are
+unchanged. `collection_meta` records when the rule first scored (`RULE_KEY`); stored scores are never recomputed.
 """
 import logging
 import sqlite3
 import time
+from collections import Counter
 
 import numpy as np
 import pandas as pd
 
-from analysis import features
+from analysis import config as analysis_config
+from analysis import db, features
 
 from . import config
 
 log = logging.getLogger(__name__)
 FLOAT_COLUMNS = ("prior_tag_share", "win_1", "win_2", "win_3", "win_4", "win_dev")
+RULE_KEY = "disturbed_window_rule_since"
 
 
 def register(conn, bundle):
@@ -27,6 +37,7 @@ def register(conn, bundle):
                 bundle.version(wiki, method), wiki, bundle.info["fitted_at"], bundle.info["available_at"],
                 bundle.info["train_end_ts"], f"{method}, {bundle.info['status']} Q2 models; available_at: the later "
                 "of the last validation label used for the choice and the making of this file"))
+    conn.execute("INSERT OR IGNORE INTO collection_meta VALUES (?, ?)", (RULE_KEY, repr(time.time())))
     conn.commit()
 
 
@@ -42,6 +53,73 @@ def pending(conn, bundle, limit, since=0):
         (*versions, max(since, bundle.info["available_at"]), limit)).fetchall()
 
 
+def disturbed(conn, wiki, t_r):
+    """Receipt windows before the one of `t_r` whose counts describe the collection, not the editing, as known at `t_r`:
+    more than `DOWNTIME_TOLERANCE_S` of recorded collector downtime in total (recorded before `t_r`); no edit of any wiki
+    received at all (an outage within a session, such as sleep, leaves no downtime record); or more than
+    `CATCH_UP_SHARE` of the window's edits without the bot flag received late. Only the windows `as_of` uses."""
+    size = analysis_config.WINDOW_S
+    current = int(t_r // size)
+    first = current - analysis_config.CLOSED_WINDOWS - analysis_config.NORM_WINDOWS
+    down = Counter()
+    for start, end in conn.execute(
+            "SELECT gap_start_ts, gap_end_ts FROM collection_gaps WHERE kind = 'collector_downtime' AND detected_at < ? "
+            "AND gap_end_ts > ? AND gap_start_ts < ?", (t_r, first * size, current * size)):
+        for i in range(max(first, int(start // size)), min(current - 1, int(end // size)) + 1):
+            down[i] += max(0.0, min(end, (i + 1) * size) - max(start, i * size))
+    out = {i for i, seconds in down.items() if seconds > config.DOWNTIME_TOLERANCE_S}
+    for i, n, late in conn.execute(
+            "SELECT CAST(received_ts / ? AS INTEGER), COUNT(*), SUM(received_ts - event_ts > ?) FROM edits "
+            "WHERE wiki = ? AND bot_flag = 0 AND received_ts >= ? AND received_ts < ? GROUP BY 1",
+            (size, analysis_config.LATE_RECEIPT_S, wiki, first * size, current * size)):
+        if late > config.CATCH_UP_SHARE * n:
+            out.add(i)
+    start = db.collection_start(conn)
+    received = {i for (i,) in conn.execute(
+        "SELECT DISTINCT CAST(received_ts / ? AS INTEGER) FROM edits WHERE received_ts >= ? AND received_ts < ?",
+        (size, max(first * size, start), current * size))}
+    out.update(i for i in range(first, current) if i * size >= start and i not in received)
+    return out
+
+
+def steady(conn, f, cache=None):
+    """Blank the window features that rest on disturbed windows: all of them when one of the four closed windows is
+    disturbed, the deviation alone when more than `NORM_DISTURBED_SHARE` of the 96 windows of its norm are (a median
+    hardly moves for a few). Returns the features (changed in place). `cache` keeps the windows of one batch: they
+    depend only on the wiki, the receipt window and the downtimes recorded by then."""
+    size = analysis_config.WINDOW_S
+    current = int(f["t_r"] // size)
+    gaps = conn.execute("SELECT COUNT(*) FROM collection_gaps WHERE detected_at < ?", (f["t_r"],)).fetchone()[0]
+    key = (f["wiki"], current, gaps)
+    if cache is None or key not in cache:
+        bad = disturbed(conn, f["wiki"], f["t_r"])
+        if cache is not None:
+            cache[key] = bad
+    else:
+        bad = cache[key]
+    closed = range(current - analysis_config.CLOSED_WINDOWS, current)
+    norm = range(closed.start - analysis_config.NORM_WINDOWS, closed.start)
+    names = []
+    if bad.intersection(closed):
+        names = ["win_1", "win_2", "win_3", "win_4", "win_late", "win_dev"]
+    elif len(bad.intersection(norm)) > config.NORM_DISTURBED_SHARE * analysis_config.NORM_WINDOWS:
+        names = ["win_dev"]
+    for name in names:
+        f[name] = None
+    return f
+
+
+def live_features(conn, wiki, rev_id, lagged, cache=None):
+    """Receipt-time features as the live anomaly detectors see them: `as_of` with disturbed windows unknown."""
+    return steady(conn, features.as_of(conn, wiki, rev_id, lagged), cache)
+
+
+def rule_since(conn):
+    """When this scorer first ran with the disturbed-window rule; scores stored before it used the raw windows."""
+    row = conn.execute("SELECT value FROM collection_meta WHERE key = ?", (RULE_KEY,)).fetchone()
+    return None if row is None else float(row[0])
+
+
 def to_frame(rows):
     frame = pd.DataFrame(rows)
     for c in FLOAT_COLUMNS:
@@ -52,13 +130,13 @@ def to_frame(rows):
 def score_pending(conn, bundle, limit=config.SCORE_BATCH, skip=(), since=0):
     """Score new edits; returns (number scored, edits that failed). An edit that fails does not stop the others."""
     register(conn, bundle)
-    rows, failed = {w: [] for w in config.WIKIS}, []
+    rows, failed, windows = {w: [] for w in config.WIKIS}, [], {}
     for r in pending(conn, bundle, limit + len(skip), since):
         key = (r["wiki"], r["rev_id"])
         if key in skip:
             continue
         try:
-            rows[key[0]].append(features.as_of(conn, *key, bundle.lagged))
+            rows[key[0]].append(live_features(conn, *key, bundle.lagged, windows))
         except Exception as exc:
             log.warning("features of %s %s failed: %s", *key, exc)
             failed.append(key)

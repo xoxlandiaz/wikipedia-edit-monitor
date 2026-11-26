@@ -65,6 +65,19 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
   validation, not a test result); both can be selected for comparison. The baseline has only six values, so edits with equal
   scores are ordered newest first.
 * **No future information.** Features come from `analysis.features.as_of`. A stored score is never changed.
+* **Disturbed windows are unknown** (live only, added on 26 November 2026, after the Q2 test). Window features count
+  edits by receipt time, so a collector outage leaves empty windows and its replay puts hours of edits into a few
+  minutes: values the models never saw, which filled both anomaly queues with the edits around one restart. A 15-minute
+  window counts as disturbed when, as known at receipt, recorded collector downtime covers more than 90 s of it, no
+  edit of any wiki was received in it (an outage within a session, such as sleep, leaves no downtime record), or more
+  than half of its edits without the bot flag were received over 10 minutes late. If one of the four closed windows is
+  disturbed, all window features are unknown; if more than 10 % of the 96 windows of the norm are, the deviation alone
+  is. The anomaly detectors use the training median for an unknown value, as for windows before the collection start;
+  the baseline uses no window feature (`app/scoring.py`, `live_features`). Stored scores are not recomputed: the edit
+  page says when an edit was scored before the rule (`collection_meta` key `disturbed_window_rule_since`), and the
+  edits around the 26 November restart keep their old scores until they leave the 24-hour queue. A catch-up with
+  delays under 10 minutes is not detected; such stream lags also occurred in the training data. The frozen Q2
+  features and test results do not change.
 * **Wikis are separate**: own models, own queue.
 * **Bots** known at receipt are stored but not scored.
 * **Judgements** go to `patroller_judgements` only; they are not labels and never reach the models.
@@ -115,6 +128,14 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
   stay unscored and are counted on the monitor. None was seen in live runs.
 * The editor category in the queue is today's, and an account that turns out to be a bot after receipt stays in the
   queue: eligibility is decided at receipt.
+* A replay also outruns the account checks: on 26 November 43 % (English) and 54 % (Russian) of the replayed human
+  edits were received while their account was still `pending`, against 11-13 % of the edits received on time that
+  day, often with
+  several earlier edits of the same account in the last 24 h. That combination is rare in normal running, so the anomaly
+  detectors still rank replayed edits of new accounts high (Russian LOF: 73 of its 100 after the window fix). The
+  category cannot be filled in from a later check without using information from after receipt, so this is left as it
+  is. Separately, LOF can fill its queue with one very active account (English, 26 November: all 100 from one account
+  with about 2,200 edits in 24 h); this is the model, not the collection.
 * After the collector was off, replayed edits arrive together and would look like a burst. Bursts are therefore shown
   only if the collector ran for at least 95 % of the last 25 h and at least 95 % of the windows hold edits; a shorter
   outage can still show a false one. The history warning counts session time, so sleep of the computer within a session

@@ -6,7 +6,7 @@
 <div class="split">
 <section class="card"><h2>Warning signs of the simple rule</h2><p class="note">Known when the edit was received.</p>
 <ul class="plain">{% for text, present in signs %}<li>{% if present %}<strong>YES: {{ text }}</strong>{% else %}no: {{ text }}{% endif %}</li>{% endfor %}</ul></section>
-<section class="card"><h2>Scores</h2><table><tbody>{% for m, v in scores.items() %}<tr><th>{{ names[m] }}</th><td class="n">{{ '%.4f'|format(v) if v is not none else 'not scored yet' }}</td></tr>{% endfor %}</tbody></table></section>
+<section class="card"><h2>Scores</h2><table><tbody>{% for m, v in scores.items() %}<tr><th>{{ names[m] }}</th><td class="n">{{ '%.4f'|format(v) if v is not none else 'not scored yet' }}</td></tr>{% endfor %}</tbody></table></section>{% if raw_windows %}<p class="warn">Scored before the disturbed-window rule (26 November 2026): the scores used the raw window counts, the features below follow the rule.</p>{% endif %}
 </div>
 <section class="card"><h2>Your judgement</h2>
 <form method="post" action="{{ url_for('judge', wiki=row.wiki, rev_id=row.rev_id) }}">
