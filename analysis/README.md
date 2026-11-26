@@ -193,8 +193,8 @@ from the protocol in `docs/q3_results.md`. Editor-level tests (each editor count
 
 `.venv/bin/python -m analysis.explore` (under a minute) runs the nine queries in `analysis/queries/` (one question each,
 `Q-E1` to `Q-E9`) and writes `explore.json` and `explore.md`; `.venv/bin/python -m analysis.figures` then draws all
-figures in `docs/figures/` from `q3.json`, `q2_test.json` and `explore.json`. Findings and the list of figures:
-`docs/exploration.md`.
+figures in `docs/figures/` from `q3.json`, `q2_test.json`, `explore.json` and `bots.json` (run `analysis.bots` below
+first). Findings and the list of figures: `docs/exploration.md`.
 
 - Written on 2026-11-26, after Q1-Q3: it informed no choice. Nothing is fitted; the Q1 profiles and shares use the frozen
   Q1 models, the anomaly timeline the stored Q2 test scores (file hash checked).
@@ -205,6 +205,15 @@ figures in `docs/figures/` from `q3.json`, `q2_test.json` and `explore.json`. Fi
   feature at least 0.8 training SD above the mean (largest), otherwise "few edits" or "mixed".
 - Burst: an hour whose number of edits in the day's top 100 has a Poisson upper tail below 0.05 / 96, against the 100
   spread over the day's hours like all eligible edits. A descriptive marker, not a test.
+
+## Bot profile
+
+`.venv/bin/python -m analysis.bots` (about 15 s, assessed database read-only) describes the bot edits that Q1-Q3 and the
+live ranking leave out: marking (event flag, bot group, both), share of the work, edits per bot account (no identifier
+is read; edits without the bot flag), edit characteristics and tagged share against human edits, and UTC hours per
+day, summarised as the median day because a few one-off runs dominate the summed Russian hours (queries `Q-E10` to
+`Q-E12`). It writes `bots.json` and `bots.md`; `analysis.figures` draws `docs/figures/bots.png` from them. Descriptive
+only, written on 2026-11-26 after Q1-Q3. Findings: `docs/bots.md`.
 
 ## Robustness investigations
 

@@ -47,7 +47,7 @@ def small(builder):
 
 
 def test_every_query_file_is_documented_and_used():
-    source = (explore.QUERIES.parent / "explore.py").read_text(encoding="utf-8")
+    source = "".join((explore.QUERIES.parent / f).read_text(encoding="utf-8") for f in ("explore.py", "bots.py"))
     files = sorted(explore.QUERIES.glob("*.sql"))
     assert len(files) >= 5
     for f in files:
@@ -210,7 +210,7 @@ def test_figures_and_report_are_drawn_from_the_records(builder, tmp_path):
     record = fake_record(conn)
     assert record["collection"]["uptime"][pd.Timestamp(explore.START, unit="s").strftime("%Y-%m-%d")] == pytest.approx(1 - 600 / 86400)
     made = figures.draw({"explore": record, "q2_test": fake_q2_test()}, tmp_path / "f")
-    expected = [n for n, (source, _) in figures.FIGURES.items() if source != "q3"]
+    expected = [n for n, (source, _) in figures.FIGURES.items() if source not in ("q3", "bots")]
     assert [p.name for p in made] == expected and all(p.stat().st_size > 10000 for p in made)
     text = explore.markdown(record)
     assert "| permanent | 2 |" in text and "1 of 24 hours are bursts" in text and "| kmeans | kmeans 1 | 10 |" in text
