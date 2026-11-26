@@ -1,0 +1,50 @@
+# systemd unit for the live application (collector, scorer, web page) of the Wikipedia Edit Behaviour Monitor.
+# Its own live database and key in /srv/wikimon/app/data/live; the assessed database is not even visible to it.
+# Install: sudo bash deploy/setup_app.sh (copies this file to /etc/systemd/system/).
+# The page listens on 127.0.0.1 only; open it through an SSH tunnel (APP_MIGRATION.md).
+[Unit]
+Description=Wikipedia Edit Behaviour Monitor live application
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+# Only the database moved from the Mac is continued: without it (or its key) the start is skipped, so that no new,
+# separate database is begun by a reboot before the move.
+ConditionPathExists=/srv/wikimon/app/data/live/live.sqlite
+ConditionPathExists=/srv/wikimon/app/data/live/hmac.key
+# A fault that stays (models, key, closed database, busy port) ends in "failed" instead of restarting for ever
+StartLimitIntervalSec=1h
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=wikimon
+Group=wikimon
+WorkingDirectory=/srv/wikimon/app
+ExecStart=/srv/wikimon/app/.venv/bin/python -m app run --port 8765
+# SIGINT and SIGTERM both close the collector's session; the scorer and the collector are each given up to 130 s
+KillSignal=SIGINT
+TimeoutStopSec=300
+# also when the collector ends by itself: the application then exits with an error
+Restart=always
+RestartSec=30
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=OMP_NUM_THREADS=1
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/wikimon/app/data
+InaccessiblePaths=-/srv/wikimon/data
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# about 200-300 MB in use; above MemoryHigh it is slowed down, above MemoryMax it is stopped and started again
+MemoryHigh=650M
+MemoryMax=900M
+
+[Install]
+WantedBy=multi-user.target

@@ -23,7 +23,8 @@ def minutes(value):
 
 
 def serve(args, models, key=None):
-    """Web page and scorer; with a key also the collector. Ends on Ctrl+C or `kill`."""
+    """Web page and scorer; with a key also the collector. Ends on Ctrl+C or `kill`, or when the collector ends by
+    itself: then it returns the collector's reason, so that a service manager can start everything again."""
     from werkzeug.serving import make_server
 
     from .web import create_app
@@ -33,10 +34,17 @@ def serve(args, models, key=None):
     server = make_server("127.0.0.1", args.port, create_app(models, args.db, state, past=history.load_or_none()), threaded=True)
     threads = [threading.Thread(target=scoring.worker, name="scorer", daemon=True,
                                 args=(lambda: live_db.open_live(args.db), models, stop, state))]
-    runner = None
+    runner, ended = None, []
+
+    def collect():
+        reason = runner.run()
+        if not stop.is_set():                   # not asked to stop: a page without collection would look alive
+            ended.append(str(reason))
+            # from its own thread: shutdown waits for serve_forever, which may not have started
+            threading.Thread(target=server.shutdown, name="shutdown", daemon=True).start()
     if key is not None:
         runner = collecting.Runner(args.db, key, state)
-        threads.append(threading.Thread(target=runner.run, name="collector", daemon=True))
+        threads.append(threading.Thread(target=collect, name="collector", daemon=True))
     try:
         for t in threads:
             t.start()
@@ -51,6 +59,7 @@ def serve(args, models, key=None):
         for t in threads:
             if t.ident is not None:             # it was started
                 t.join(timeout=collecting.JOIN_S + 10)
+    return ended[0] if ended else None
 
 
 def score_all(conn, models):
@@ -118,7 +127,9 @@ def main(argv=None):
             print(f"scored {total} edits, {len(failed)} failed")
             return 1 if failed else 0
         if args.cmd in ("serve", "run"):
-            serve(args, models, key)
+            ended = serve(args, models, key)
+            if ended is not None:
+                sys.exit(f"the collector ended by itself ({ended}; see the log above); everything was stopped")
     except (live_db.LiveDbError, bundle.BundleError, history.HistoryError) as exc:
         sys.exit(str(exc))
     except KeyboardInterrupt:
