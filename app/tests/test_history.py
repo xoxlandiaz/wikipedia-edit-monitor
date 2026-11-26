@@ -175,7 +175,7 @@ def test_result_table_shows_the_recorded_values_in_the_right_columns(live, model
             s = past.summary[p]["wikis"][wiki]["methods"][m]
             s["precision"].update(mean=0.1 + i / 4 + j / 50, ci=[0.05 + i / 4 + j / 50, 0.15 + i / 4 + j / 50])
             s.update(verdict=verdict if p == "test" else "no difference shown", robust=m == "lof")
-        past.summary[p]["wikis"][wiki]["seeds"]["iforest"] = [[0.1 + i / 4, v] for v in ["below"] * (i + 2) + ["above"] * (3 - i)]
+        past.summary[p]["wikis"][wiki]["seeds"]["iforest"] = [[0.1 + i / 4, v] for v in ["below"] * (2 * i + 1) + ["above"] * (4 - 2 * i)]
     page = web.create_app(models, live.path, past=past).test_client().get("/results", query_string={"wiki": wiki}).text
     for j, (m, row) in enumerate(zip(config.METHODS, cells(page, "Result,"), strict=True)):
         test, unseen_ = (f"{100 * v:.1f} % ({100 * v - 5:.1f}-{100 * v + 5:.1f})" for v in (0.1 + j / 50, 0.35 + j / 50))
@@ -184,8 +184,9 @@ def test_result_table_shows_the_recorded_values_in_the_right_columns(live, model
             word += " not if the unknown outcomes all favour it"
         assert row == [charts.NAMES[m], test, word, unseen_, "-" if m == "baseline" else "no difference shown"]
     text = " ".join(re.sub(r"<[^>]+>", "", page).split())
-    assert "Isolation Forest, test: five random seeds give 10.0, 10.0" in text and "2 of 5 are worse than the rule" in text
-    assert "Isolation Forest, additional: five random seeds give 35.0, 35.0" in text and "3 of 5 are worse than the rule" in text
+    for part, value, worse in (("test", "10.0", 1), ("additional", "35.0", 3)):
+        assert f"Isolation Forest, {part}: five random seeds give {', '.join([value] * 5)} %. The first one was fixed beforehand; " \
+               f"{worse} of 5 are worse than the rule." in text
 
 
 @pytest.mark.parametrize("method", config.METHODS)
