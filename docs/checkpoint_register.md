@@ -14,7 +14,7 @@ checkpoint form if they differ. All times are UTC+5.
 | 1 | 30 Oct 2026 (unconfirmed)<br>`8bdc3fe7421835df7148529d4135623989486db7`<br>committed 22 Oct 13:54 | Collector for English and Russian Wikipedia: EventStreams to SQLite, validation, quarantine, pseudonyms, provenance, frozen labels. First commit (PR: none). | 19 tests pass. Live run: 100 new edits (97 en, 3 ru), no duplicates. |
 | 2 | 6 Nov 2026 (unconfirmed)<br>`7ac00018258418e10adb350bb0d1126e8fc346ee`<br>merged 6 Nov 16:41 | Reliable collection: server deployment, read-only health and outage checks (PR #1); label checks survive a network outage (PR #2). | 23 tests pass. Live run: 109 new edits (105 en, 4 ru), no duplicates. |
 | 3 | 20 Nov 2026 (unconfirmed)<br>`15fbe216d9df700fc0e347d25c43b61be7bf3ff3`<br>merged 19 Nov 13:33 | End of collection with complete labels (`drain`, PR #3). **No statistical analysis was in `main` by this date**; see below. | 25 tests pass. Live run: 171 new edits (162 en, 9 ru), no duplicates. |
-| 4 | 27 Nov 2026 (unconfirmed)<br>hash: entered after the last merge | Live application: collect, score at receipt, review queue, judgement form, monitor (PR #8, #9); Q2 (PR #6); data snapshot (PR #7); Q1 and Q2 frozen and tested once (`docs/freeze_record.md`, `docs/test_results.md`). | 301 tests pass in the working copy. A fresh GitHub clone of `133abbe` (PR #8): 295 passed, new environment, live run with 41 edits in the queue. Live run: see `app/README.md`. |
+| 4 | 27 Nov 2026 (unconfirmed)<br>`35c7d45c2af21fa15a1806f71b3b04b735a84dd5`<br>merged 26 Nov 12:20 | Live application: collect, score at receipt, review queue, judgement form, monitor (PR #8, #9); Q2 (PR #6); data snapshot (PR #7); Q1 and Q2 frozen and tested once (`docs/freeze_record.md`, `docs/test_results.md`, PR #10); model check page on unseen days, additional evaluation of 9-14 November and Q3 (PR #11). | 381 tests pass on `35c7d45` in the working copy (not in a fresh clone). Earlier: 301 tests on `366a381`. A fresh GitHub clone of `133abbe` (PR #8): 295 passed, new environment, live run with 41 edits in the queue. Live run: see `app/README.md`. |
 
 ## Checkpoint 1: data collection
 
@@ -74,7 +74,7 @@ default queue order*.
 | Data target (by 20 Nov) | at least 20 days; English at least 1,000,000 and Russian at least 250,000 edits. Collected by 19 Nov 13:33: 3,465,946 and 388,187 |
 | Accepted if | features do not change when later rows are added; settings are chosen on validation days only; wikis are never pooled |
 | Result | validation only. Q2 precision@100, baseline / Isolation Forest / LOF: English 0.612 / 0.390 / 0.191, Russian 0.291 / 0.127 / 0.038. Q1 eta squared, category / best cluster method: English 0.101 / 0.033, Russian 0.161 / 0.047 |
-| Done later | Q1 and Q2 frozen and tested once on 26 Nov (`docs/test_results.md`) |
+| Done later | Q1 and Q2 frozen and tested once on 26 Nov (`docs/test_results.md`); Q3 and its figures on 26 Nov (`docs/q3_results.md`) |
 | Not done | Q3, assumption checks and the figures are missing |
 | Limitations | no linked issue; the tag targets were checked only after the test was read on 26 Nov: English about 4,900-5,600 tagged edits per test day (target 300); Russian about 7,400 tagged edits in the whole collection (target 3,000) |
 
@@ -85,7 +85,10 @@ default queue order*.
 `app/tests/test_app.py::test_new_edit_is_collected_scored_shown_and_judged`. Independent review of the first version:
 2 high and 9 medium findings; corrections in commit `133abbe`; the second review approved it with 4 medium and 9 low findings, corrected in `abcee90` (not reviewed again).
 
-The models are frozen (record status `frozen`).
+The models are frozen (record status `frozen`). PR #11 adds the page `/results` (model check on 9-18 November, without live data),
+the additional evaluation (`docs/unseen_days_results.md`) and Q3 (`docs/q3_results.md`). Independent review of PR #11: two
+rounds, no wrong number; the findings of the second round were corrected in `8e5d8cd`, and `df8f135` strengthens one test (neither reviewed again).
+The hash of `366a381` (freeze and test only) was the earlier candidate for this checkpoint.
 
 ## Open items for the student
 
