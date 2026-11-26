@@ -14,7 +14,7 @@ W, H, LEFT, RIGHT, TOP, BOTTOM = 520, 190, 40, 10, 12, 26
 WINDOWS = 96                    # closed 15-minute windows shown: the last 24 hours
 HOURS = 24
 DAYS = 14
-BOT = "(e.bot_flag = 1 OR COALESCE(d.groups_bot, 0) = 1)"
+BOT = queries.BOT                # one definition of a bot edit for all live pages
 
 FLOW = f"""
 SELECT CAST(e.received_ts / ? AS INTEGER) AS w, SUM(NOT {BOT}) AS human, SUM({BOT}) AS bot

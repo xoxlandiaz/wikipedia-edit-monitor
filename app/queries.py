@@ -77,6 +77,23 @@ FROM edit_scores s JOIN edits e ON e.wiki = s.wiki AND e.rev_id = s.rev_id
 WHERE s.model_version IN (?, ?) GROUP BY s.wiki ORDER BY s.wiki
 """
 
+BOT = "(e.bot_flag = 1 OR COALESCE(d.groups_bot, 0) = 1)"
+
+# Newest first, so that the limit keeps the latest edits; the caller turns them into the order of receipt.
+RECENT = f"""
+SELECT e.wiki, e.rev_id, p.title, e.received_ts, e.edit_type = 'new' AS new_page,
+       CASE WHEN e.len_new IS NULL THEN NULL ELSE e.len_new - COALESCE(e.len_old, 0) END AS delta, {BOT} AS bot
+FROM edits e JOIN pages p ON p.page_key = e.page_key
+JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
+WHERE e.received_ts > ? AND e.received_ts <= ? ORDER BY e.received_ts DESC, e.rev_id DESC LIMIT ?
+"""
+
+PULSE = f"""
+SELECT e.wiki, CAST(e.received_ts / 60 AS INTEGER) AS minute, SUM(NOT {BOT}) AS human, SUM({BOT}) AS bot
+FROM edits e JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
+WHERE e.received_ts >= ? AND e.received_ts < ? GROUP BY 1, 2
+"""
+
 
 def rows(conn, sql, params=()):
     return [dict(r) for r in conn.execute(sql, params)]
@@ -169,3 +186,24 @@ def status(conn, bundle, state=None, now=None, totals=None):
         "score_lag": rows(conn, SCORE_LAG, versions), "waiting_for_score": waiting,
         "bursts": {w: burst(conn, w, now) for w in config.WIKIS},
         "state": dict(state or {}), "model_status": bundle.info["status"], "model_digest": bundle.digest}
+
+
+def recent(conn, since, now, limit=config.RECENT_LIMIT):
+    """Edits received after `since` and up to `now` (at most the last RECENT_S seconds), in the order of receipt.
+
+    Only what the home page shows: wiki, revision, page title, time, size and whether a bot made it; no account."""
+    since = max(since, now - config.RECENT_S)
+    found = rows(conn, RECENT, (since, now, limit))[::-1]
+    for r in found:
+        r["bot"], r["new_page"] = bool(r["bot"]), bool(r["new_page"])
+    return found
+
+
+def pulse(conn, now, minutes=config.PULSE_MINUTES):
+    """Human and bot edits per closed minute of receipt (UTC) of each wiki, the oldest first; the open minute is left out."""
+    current = int(now // 60)
+    first = current - minutes
+    counts = {(r["wiki"], r["minute"]): r for r in rows(conn, PULSE, (first * 60, current * 60))}
+    return {w: [{"minute": m * 60, "human": counts[w, m]["human"] if (w, m) in counts else 0,
+                 "bot": counts[w, m]["bot"] if (w, m) in counts else 0} for m in range(first, current)]
+            for w in config.WIKIS}

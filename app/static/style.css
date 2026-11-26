@@ -67,3 +67,33 @@ ul.plain { margin:0; padding-left:18px; } details summary { cursor:pointer; colo
 .chart .f-waiting { stroke:var(--muted); stroke-width:.8; } .share .a-pending, .legend i.a-pending, .legend i.b-waiting { box-shadow:inset 0 0 0 1px var(--muted); }
 details.numbers { margin-top:4px; font-size:.85rem; } details.numbers summary { color:var(--ink-2); cursor:pointer; } details.numbers .wrap { max-height:260px; overflow:auto; }
 details.numbers th[scope=row] { font-weight:400; white-space:nowrap; text-align:left; }
+/* Home page: titles of live edits around a globe drawn for this project */
+:root { --w-enwiki:#2a78d6; --w-ruwiki:#eb6834; --t-enwiki:#1f63b8; --t-ruwiki:#b04416; --t-bot:#6f6d67;
+  --globe-1:#ffffff; --globe-2:#ecebe6; --globe-3:#c9c8c0; --seam:#a9a79e; --glyph:#3d3c39; }
+@media (prefers-color-scheme: dark) { :root { --w-enwiki:#3987e5; --w-ruwiki:#d95926; --t-enwiki:#86b6ef; --t-ruwiki:#f0915f;
+  --t-bot:#989690; --globe-1:#4a4a46; --globe-2:#2e2e2b; --globe-3:#1c1c1a; --seam:#5c5b56; --glyph:#d6d5cf; } }
+.w-enwiki,.b-w-enwiki { background:var(--w-enwiki); } .w-ruwiki,.b-w-ruwiki { background:var(--w-ruwiki); } .w-bot,.b-w-bot { background:var(--c-bot); }
+.w-text-enwiki { color:var(--t-enwiki); } .w-text-ruwiki { color:var(--t-ruwiki); } .w-text-bot { color:var(--t-bot); }
+.stage-card { padding:8px 12px 14px; overflow:hidden; }
+.stage { position:relative; height:clamp(360px, 62vh, 580px); }
+.globe { position:absolute; left:50%; top:50%; width:clamp(170px, 34%, 300px); aspect-ratio:1; transform:translate(-50%, -50%); overflow:visible; }
+.globe .g1 { stop-color:var(--globe-1); } .globe .g2 { stop-color:var(--globe-2); } .globe .g3 { stop-color:var(--globe-3); }
+.globe .seams ellipse,.globe .seams path,.globe .seams line { fill:none; stroke:var(--seam); stroke-width:.9; }
+.globe .seams path.gap { fill:var(--surface); stroke:var(--seam); }
+.globe .glyphs text { fill:var(--glyph); font:600 21px Georgia,"Times New Roman",serif; text-anchor:middle; opacity:.78; }
+.globe .rim { fill:none; stroke:var(--seam); stroke-width:1; }
+.globe .pulse { fill:none; stroke:var(--accent); stroke-width:2; opacity:0; transform-origin:100px 100px; }
+.globe .pulse.beat { animation:beat 1.1s ease-out; }
+@keyframes beat { from { opacity:.55; transform:scale(1); } to { opacity:0; transform:scale(1.16); } }
+.stage-count { position:absolute; left:0; right:0; bottom:6px; text-align:center; color:var(--muted); font-size:.88rem; margin:0; max-width:none; }
+.flash { position:absolute; transform:translate(-50%, -50%); max-width:min(42%, 300px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  text-decoration:none; line-height:1.25; padding:1px 4px; border-radius:6px; animation:flash 7s ease-in-out forwards; }
+.flash:hover { background:var(--wash); text-decoration:underline; z-index:2; animation-play-state:paused; }
+.flash.bot { font-style:italic; } .flash.new { font-weight:700; }
+.stage.paused .flash { animation-play-state:paused; } .flash.placing { animation:none; visibility:hidden; }
+.flash,ol.latest a { unicode-bidi:isolate; }
+@keyframes flash { 0% { opacity:0; transform:translate(-50%, -30%) scale(.92); } 10% { opacity:1; transform:translate(-50%, -50%) scale(1); }
+  78% { opacity:1; } 100% { opacity:0; transform:translate(-50%, -75%); } }
+@media (prefers-reduced-motion: reduce) { .flash { display:none; } .globe .pulse.beat { animation:none; } }
+ol.latest { margin:8px 0 0; padding-left:22px; display:grid; gap:3px; } ol.latest li { overflow-wrap:anywhere; } ol.latest small { color:var(--muted); }
+ol.latest:empty::before { content:"No edit received yet."; color:var(--muted); }
