@@ -205,3 +205,12 @@ figures in `docs/figures/` from `q3.json`, `q2_test.json` and `explore.json`. Fi
   feature at least 0.8 training SD above the mean (largest), otherwise "few edits" or "mixed".
 - Burst: an hour whose number of edits in the day's top 100 has a Poisson upper tail below 0.05 / 96, against the 100
   spread over the day's hours like all eligible edits. A descriptive marker, not a test.
+
+## Robustness investigations
+
+`.venv/bin/python -m analysis.robustness` (a second) collects six robustness investigations: Q2 seeds, unknown
+outcomes in the top 100, training variants (run by `q2` with its main results), the unseen days 9-14 November (run by
+`analysis.unseen` after the test was read); Q1 with unknown labels as not observed; the Q3 sensitivities. It reads
+only the stored result files (their SHA256 is recorded), fits and tests nothing, and writes `robustness.json` and
+`robustness.md`. Questions, timing and findings: `docs/robustness.md`, whose tables a test compares with the generated
+report.
