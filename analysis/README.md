@@ -14,6 +14,8 @@ export WIKIMON_DB=/path/to/wikimon.sqlite          # SHA256 is checked before us
 .venv/bin/python -m pytest analysis/tests wikimon/tests
 ```
 
+All steps in order, from the snapshot into a fresh folder, with a comparison: `make reproduce` (top-level README).
+
 | Rule | Where |
 |---|---|
 | Split fixed in code; validation labels final (54 h) before the test period | `split.py` |
