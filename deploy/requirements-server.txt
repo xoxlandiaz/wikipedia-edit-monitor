@@ -1,0 +1,21 @@
+# The libraries the live application imports, and the libraries they need, at the versions of the Mac environment
+# the models were checked with. The first block equals app/requirements.txt and analysis/requirements.txt (the stored
+# models need exactly these scikit-learn and numpy); analysis-only libraries are left out.
+numpy==2.5.5
+pandas==3.1.1
+scipy==1.18.1
+scikit-learn==1.9.1
+Flask==3.1.3
+Werkzeug==3.1.9
+joblib==1.6.0
+# needed by the libraries above
+blinker==1.9.0
+click==8.5.1
+cloudpickle==3.1.3
+itsdangerous==2.2.0
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+narwhals==2.29.0
+python-dateutil==4.0.0
+threadpoolctl==3.8.0
+tzdata==2026.6

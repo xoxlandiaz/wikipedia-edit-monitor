@@ -166,6 +166,9 @@ def test_second_interrupt_while_stopping_is_ignored(live, models, monkeypatch):
         def serve_forever(self):
             os.kill(os.getpid(), signal.SIGINT)
             time.sleep(5)
+
+        def shutdown(self):
+            pass
     monkeypatch.setattr("werkzeug.serving.make_server", FakeServer)
     stopped = []
 
@@ -173,7 +176,7 @@ def test_second_interrupt_while_stopping_is_ignored(live, models, monkeypatch):
         os.kill(os.getpid(), signal.SIGINT)
         time.sleep(0.1)
         stopped.append(1)
-    monkeypatch.setattr(collecting.Runner, "run", lambda self, s=None: None)
+    monkeypatch.setattr(collecting.Runner, "run", lambda self, s=None: time.sleep(1) or "stopped")
     monkeypatch.setattr(collecting.Runner, "stop", again)
     with pytest.raises(SystemExit, match="interrupted"):
         cli.main(["run", "--db", str(live.path), "--key-file", str(live.key)])
@@ -235,11 +238,26 @@ def test_run_serves_collects_and_scores_until_stopped(live, models, monkeypatch)
                 seen["running"] = self.client.get("/api/status").json["collector_running"]
                 time.sleep(0.05)
             live_stop.set()
+
+        def shutdown(self):
+            pass
     monkeypatch.setattr("werkzeug.serving.make_server", FakeServer)
     assert cli.main(["run", "--db", str(live.path), "--key-file", str(live.key)]) == 0
     assert [e["rev_id"] for e in seen["edits"]] == [10] and seen["running"] is True
     assert live.conn.execute("SELECT end_reason FROM collection_sessions").fetchone()[0] == "stopped"
     collecting.Lock(live.path).release()                    # free again
+
+
+def test_collector_ending_by_itself_stops_everything(live, models, monkeypatch):
+    """A page without collection would look alive; the process ends, so that a service manager starts it again.
+    The real server: the collector may end before it serves."""
+    monkeypatch.setattr(bundle, "load", lambda path: models)
+    monkeypatch.setattr(collecting.Runner, "run", lambda self, s=None: "error")
+    started = time.monotonic()
+    with pytest.raises(SystemExit, match="ended by itself"):
+        cli.main(["run", "--port", "0", "--db", str(live.path), "--key-file", str(live.key)])
+    assert time.monotonic() - started < 10
+    collecting.Lock(live.path).release()                    # the lock ended with the run
 
 
 def test_busy_port_stops_before_a_session_is_opened(live, models, monkeypatch):

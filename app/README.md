@@ -21,6 +21,12 @@ python3 -m venv .venv && .venv/bin/pip install -r app/requirements.txt
 .venv/bin/python -m app run            # collector + scorer + page at http://127.0.0.1:8765, Ctrl+C stops all
 ```
 
+On a server it runs as the systemd service `wikimon-app` (`deploy/wikimon-app.service`, installed by
+`deploy/setup_app.sh`) from the files of `deploy/server_files.txt` only, with its own live database and key under
+`/srv/wikimon/app/data/live` and no access to the assessed data; the page stays on 127.0.0.1 and is opened through
+an SSH tunnel. `run` ends with an error when its collector stops by itself, so that the service starts everything
+again rather than show a page without collection. Steps, in Russian: `deploy/APP_MIGRATION.md`.
+
 The models are in `app/model_files/` (file and its record with SHA256; checked before loading, because opening a
 pickle runs code). The first run creates `data/live/live.sqlite` and its own pseudonymisation key next to it (both
 git-ignored; the database cannot be continued without its key). No account, key or password is needed; only public Wikimedia services are used. Single steps:
