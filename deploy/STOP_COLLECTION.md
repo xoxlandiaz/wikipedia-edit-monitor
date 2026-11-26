@@ -11,7 +11,7 @@
 Папка `wikimon_update_2026-11-19` (в ней `wikimon/collector.py`, `wikimon/__main__.py`, `deploy/wikimon-drain.service`). С Mac, из папки, где она лежит:
 
 ```
-scp -r wikimon_update_2026-11-19 root@10.0.210.226:~/
+scp -r wikimon_update_2026-11-19 root@SERVER:~/
 ```
 
 ## 1. Резервная копия кода
