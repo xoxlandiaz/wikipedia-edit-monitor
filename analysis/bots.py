@@ -93,6 +93,7 @@ def hours(conn, wiki):
     for key in ("bot", "human"):
         grid = np.zeros((len(days), 24))
         for r in frame.itertuples():
+            assert 0 <= r.day - days[0] < len(days), "an edit outside the complete days"
             grid[r.day - days[0], r.hour] = getattr(r, key)
         summed = grid.sum(axis=0)
         median = np.median(grid, axis=0)

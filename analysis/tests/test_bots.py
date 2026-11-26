@@ -175,16 +175,21 @@ def test_committed_page_equals_the_generated_profile_and_its_numbers():
                     bots.pct(b["minor_share"]), bots.pct(human["minor_share"]), bots.pct(b["new_pages_share"], 2),
                     bots.pct(human["new_pages_share"], 2), bots.pct(b["removals_share"]), bots.pct(human["removals_share"]),
                     bots.pct(b["tagged_share"], 2), bots.pct(human["tagged_share"], 2), bots.pct(b["unknown_share"], 2),
-                    f"{group['edits']:,}", bots.pct(group["tagged_share"], 2), f"{a['unflagged_top']['unflagged_tagged']} of",
-                    f"{a['unflagged_tagged']}", f"{rows['flag only']['edits']}", bots.pct(b["late_share"], 2),
+                    f"{group['edits']:,}", bots.pct(group["tagged_share"], 2), bots.pct(b["late_share"], 2),
                     bots.pct(human["late_share"], 2)]
         med = np.asarray(h["bot_median_day"]) / sum(h["bot_median_day"])
         numbers += [bots.pct(med.max()), f"{100 * med.min():.1f}"]
     numbers += [f"{en['accounts']['unflagged_accounts']} English and {ru['accounts']['unflagged_accounts']} Russian",
                 f"only {en['accounts']['unflagged_also_flagged']} and {ru['accounts']['unflagged_also_flagged']}",
-                f"no more than {100 * max(en['hours']['bot_largest_day_share']):.0f} %"]
+                f"at\n  most {100 * max(en['hours']['bot_largest_day_share']):.1f} %",
+                "({} and {} edits)".format(*(w["marking"]["rows"][1]["edits"] for w in (en, ru))),
+                "({} of the {:,}\n  and {} of the {:,} tagged".format(*(v for w in (en, ru) for v in (
+                    w["accounts"]["unflagged_top"]["unflagged_tagged"], w["accounts"]["unflagged_tagged"])))]
+    en_med = np.asarray(en["hours"]["bot_median_day"]) / sum(en["hours"]["bot_median_day"])
+    numbers.append(f"21 h ({bots.pct(en_med[21])})")
+    # 1,018 / 7 (Limits), the run dates and the daily ranges are not in this record: checked by hand.
     peaks = [i for i, v in enumerate(ru["hours"]["bot"]) if v / sum(ru["hours"]["bot"]) > 0.06]
-    assert peaks == [0, 4, 12, 14, 23] and "00, 04, 12,\n  14 and 23 h" in head
+    assert peaks == [0, 4, 12, 14, 23] and "00, 04, 12, 14 and 23 h" in head
     shares = [ru["hours"]["bot_largest_day_share"][i] for i in peaks]
     numbers.append(f"{100 * min(shares):.0f}-{100 * max(shares):.0f} %")
     assert (en["accounts"]["half"], ru["accounts"]["half"]) == (2, 1) and "two accounts on English and one on Russian" in head

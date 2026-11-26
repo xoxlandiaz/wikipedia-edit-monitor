@@ -422,7 +422,7 @@ def bots_figure(bots):
         ax.set_xlim(0, 23)
         ax.set_ylim(0, None)
         ax.set_xlabel("hour of the edit (UTC)")
-        ax.set_ylabel("share of the day's edits, %")
+        ax.set_ylabel("share of the group's edits per hour, %")
         ax.set_title(NAMES[wiki])
         grid(ax)
         ax = axes[1, col]

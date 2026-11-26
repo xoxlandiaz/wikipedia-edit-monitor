@@ -30,23 +30,22 @@ live ranking use a time-aware form of it (below). The tables below are equal to 
   edits here, in Q1 and in Q3; in Q2 and the live ranking an edit counts as a bot edit only once the account check that
   recorded the group was made before its receipt (`analysis/features.py`, `known_bot`). A few flagged edits came from
   accounts outside the bot group (29 and 156 edits).
-* **Hours.** On a typical (median) day English bots edit most between 00 and 06 h UTC (4.9-5.9 % of the day's bot
-  edits per hour) and least around 13 h (2.2 %), while human editing is lowest in the morning (07 h) and highest in the
-  afternoon and evening (16-21 h). On a typical Russian day bot edits are spread almost evenly (3.3-4.7 % per hour),
-  with more at 00 h (8.7 %) and 22 h (6.6 %). Summed over all days the Russian profile shows tall peaks at 00, 04, 12,
-  14 and 23 h, but these are a few one-off mass runs between 23 and 29 October: 43-74 % of each peak hour's edits come
-  from a single day (the 14 h peak from two days, 25 and 29 October, 71 %), against no more than 14 % for any English
-  bot hour. The burst marker and the
-  window features of the live ranking count only edits without the bot flag, so flagged runs like these do not enter
-  them.
+* **Hours.** On a typical (median) day English bots edit most between 00 and 06 h UTC (4.9-5.9 % of their edits per
+  hour), with a second rise at 21 h (5.1 %), and least around 13 h (2.2 %); human editing is lowest in the morning
+  (07 h) and highest in the afternoon and evening (16-21 h). On a typical Russian day bot edits are spread almost
+  evenly (3.3-4.7 % per hour), with more at 00 h (8.7 %) and 22 h (6.6 %). Summed over all days the Russian profile
+  shows tall peaks at 00, 04, 12, 14 and 23 h, but these are a few one-off mass runs between 23 and 29 October: 43-74 %
+  of each peak hour's edits come from a single day (the 14 h peak from two days, 25 and 29 October, 71 %), against at
+  most 14.3 % for any English bot hour. The burst marker and the window features of the live ranking count only edits
+  without the bot flag, so flagged runs like these do not enter them.
 * **Late receipts.** 1.80 % of the English bot edits arrived more than 10 minutes after the edit, nearly the same as
   human edits (1.81 %); on Russian 0.68 % against 1.76 %.
 
 ## Limits
 
 The bot group is taken from the account check of the collector, done once per account, so a group change during the
-period is not seen. Edits of accounts whose check never succeeded (1,018 English and 7 Russian edits, none with the
-bot flag) have no group and count as human, as in the rest of the analysis. A few accounts make most bot edits, so the
+period is not seen. Edits of accounts without a group result (lookup failed, user not found or unresolved at shutdown:
+1,018 English and 7 Russian edits, none with the bot flag) count as human, as in the rest of the analysis. A few accounts make most bot edits, so the
 shares mostly describe those accounts. Account names are pseudonymised and no bot is named here. Nothing in this
 profile was used to fit, choose or evaluate a model.
 
