@@ -185,7 +185,23 @@ outcome, and `q2_unseen.json`. A robustness check decided after the test was rea
 
 ## Q3: edit characteristics and the tag
 
-`.venv/bin/python -m analysis.q3` (about a minute) reads the 27 complete days and writes `q3.json` and `q3.md`;
-`.venv/bin/python -m analysis.figures` draws `docs/figures/` from it. Rules in `docs/q3_protocol.md`, results and differences
+`.venv/bin/python -m analysis.q3` (about a minute) reads the 27 complete days and writes `q3.json` and `q3.md`. Rules in `docs/q3_protocol.md`, results and differences
 from the protocol in `docs/q3_results.md`. Editor-level tests (each editor counted once) and the edit-level model
 (logistic GEE with working independence, clustered by editor) are kept apart; Holm within each family per wiki.
+
+## Exploration and figures
+
+`.venv/bin/python -m analysis.explore` (under a minute) runs the nine queries in `analysis/queries/` (one question each,
+`Q-E1` to `Q-E9`) and writes `explore.json` and `explore.md`; `.venv/bin/python -m analysis.figures` then draws all
+figures in `docs/figures/` from `q3.json`, `q2_test.json` and `explore.json`. Findings and the list of figures:
+`docs/exploration.md`.
+
+- Written on 2026-11-26, after Q1-Q3: it informed no choice. Nothing is fitted; the Q1 profiles and shares use the frozen
+  Q1 models, the anomaly timeline the stored Q2 test scores (file hash checked).
+- The Q1 shares and the timeline read the test outcomes again, for presentation only. The code stops unless the Q1 groups
+  have the edit counts and tagged shares of `q1_test.json`, and the scored days, their eligible edits and the daily top k
+  of Isolation Forest (tagged, unknown, precision) equal `q2_test.json`.
+- Intervals of the Q1 shares: 1,000 resamples of whole editors, seed 20261129. Cluster names come from the profile: the
+  feature at least 0.8 training SD above the mean (largest), otherwise "few edits" or "mixed".
+- Burst: an hour whose number of edits in the day's top 100 has a Poisson upper tail below 0.05 / 96, against the 100
+  spread over the day's hours like all eligible edits. A descriptive marker, not a test.
