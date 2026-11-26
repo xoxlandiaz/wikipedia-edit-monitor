@@ -227,7 +227,7 @@ def test_run_serves_collects_and_scores_until_stopped(live, models, monkeypatch)
     class FakeServer:
         server_port = 0
 
-        def __init__(self, host, port, app, threaded):
+        def __init__(self, host, port, app, threaded, **_):
             assert host == "127.0.0.1"
             self.client = app.test_client()
 

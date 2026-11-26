@@ -4,8 +4,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script src="{{ url_for('static', filename='tips.js') }}" defer></script>{% block scripts %}{% endblock %}
 </head><body>
 <header class="top"><div><strong>Wikipedia Edit Behaviour Monitor</strong>
-{% for end, text in (('home', 'Live'), ('index', 'Review queue'), ('monitor', 'Collection monitor'), ('results', 'Model check')) %}<a href="{{ url_for(end) }}"{{ ' aria-current=page'|safe if request.endpoint == end }}>{{ text }}</a>
-{% endfor %}</div></header>
+{% if not sign_in or session.get('user') %}{% for end, text in (('home', 'Live'), ('index', 'Review queue'), ('monitor', 'Collection monitor'), ('results', 'Model check')) %}<a href="{{ url_for(end) }}"{{ ' aria-current=page'|safe if request.endpoint == end }}>{{ text }}</a>
+{% endfor %}{% endif %}{% if sign_in and session.get('user') %}<form method="post" action="{{ url_for('sign_out') }}" class="signout"><input type="hidden" name="csrf" value="{{ session['csrf'] }}"><button type="submit">Sign out</button></form>{% endif %}</div></header>
 <main>
 {% for m in get_flashed_messages() %}<p class="warn" role="status">{{ m }}</p>{% endfor %}
 {% block body %}{% endblock %}

@@ -50,7 +50,7 @@ def script():
 
 def test_the_service_runs_the_application_with_its_own_data_only():
     u = unit()
-    assert u["ExecStart"] == "/srv/wikimon/app/.venv/bin/python -m app run --port 8765"
+    assert u["ExecStart"] == "/srv/wikimon/app/.venv/bin/python -m app run --port 8765 $WIKIMON_APP_ARGS"
     assert Path(u["WorkingDirectory"]) == SERVER_ROOT and u["User"] == "wikimon"
     assert u["ProtectSystem"] == "strict" and u["ProtectHome"] == "true" and u["UMask"] == "0077"
     assert Path(u["ReadWritePaths"]) == SERVER_ROOT / config.LIVE_DB.parent.parent.relative_to(config.ROOT)
@@ -73,6 +73,17 @@ def test_the_service_lets_the_collector_close_its_session_and_does_not_restart_f
     u = unit()
     assert u["KillSignal"] == "SIGINT" and int(u["TimeoutStopSec"]) > 2 * (collecting.JOIN_S + 10)
     assert u["Restart"] == "always" and int(u["StartLimitBurst"]) >= 3 and u["StartLimitIntervalSec"]
+
+
+def test_the_network_address_comes_from_a_server_file_that_the_lan_script_writes():
+    assert unit()["EnvironmentFile"] == "-/etc/wikimon-app.env"           # optional: without it, 127.0.0.1 only
+    lan = (DEPLOY / "setup_lan.sh").read_text()
+    assert "printf 'WIKIMON_APP_ARGS=--host %s\\n'" in lan and " /etc/wikimon-app.env.new /etc/wikimon-app.env" in lan
+    assert '"$PY" -I -c' in lan and "basicConstraints = critical,CA:FALSE" in lan
+    assert '"$LIVE/login.json"' in lan and Path(config.LOGIN_FILE).parent == config.LIVE_DB.parent
+    for name in (config.TLS_CERT, config.TLS_KEY):
+        assert f'$LIVE/{name.name}' in lan
+    assert "PORT=8765" in lan and "--port 8765" in unit()["ExecStart"]
 
 
 def test_the_script_installs_the_python_the_models_were_stored_with():
@@ -131,7 +142,7 @@ def test_the_application_runs_from_the_listed_files_alone(tmp_path):
             shutil.copy2(source, target)
     code = """
 import json, sys
-import app.__main__, app.web, app.collecting, app.scoring, app.live_charts
+import app.__main__, app.web, app.collecting, app.scoring, app.live_charts, app.login
 from app import bundle, history
 b = bundle.load()
 history.load()
@@ -152,5 +163,6 @@ print(json.dumps({"files": ours, "status": b.info["status"],
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
-def test_the_script_is_valid_bash():
-    assert subprocess.run(["bash", "-n", str(DEPLOY / "setup_app.sh")]).returncode == 0
+def test_the_scripts_are_valid_bash():
+    for name in ("setup_app.sh", "setup_lan.sh"):
+        assert subprocess.run(["bash", "-n", str(DEPLOY / name)]).returncode == 0, name
