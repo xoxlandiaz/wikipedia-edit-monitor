@@ -1,23 +1,9 @@
 {% extends "base.html" %}{% block title %}Collection monitor{% endblock %}
-{% macro table(headers, items) %}<div class="wrap"><table><thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for r in items %}<tr>{% for h in headers %}<td>{% set v = r[h] %}{% if v is none %}-{% elif h.endswith('_at') or h.endswith('_ts') or h == 'hour' or h == 'last_received' %}{{ v|utc }}{% elif v is float %}{{ '%.1f'|format(v) }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ headers|length }}">none</td></tr>{% endfor %}</tbody></table></div>{% endmacro %}
+{% block scripts %}<script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endblock %}
 {% block body %}
 <div><h1>Collection monitor</h1>
 <p class="lead">Database started {{ s.collection_start|utc }}. Models: {{ s.model_status }}, {{ s.model_digest }}.</p></div>
-{% if s.collector_error %}<p class="warn">The collector stopped: {{ s.collector_error }}</p>{% endif %}
-{% if s.state.error %}<p class="warn">Scorer problem, retrying: {{ s.state.error }}</p>{% endif %}
-{% if s.state.failed %}<p class="warn">{{ s.state.failed }} edits could not be scored; see the log.</p>{% endif %}
-<div class="tiles">
-<div class="tile"><span>Collector</span><b>{{ 'running' if s.collector_running else 'not running' }}</b><small>{{ '%.1f'|format(s.history_hours) }} h of the last 168 h were collected</small></div>
-<div class="tile"><span>Edits stored</span><b>{{ '{:,}'.format(s.labels|sum(attribute='edits')) }}</b><small>{% for r in s.labels %}{{ r.wiki }} {{ '{:,}'.format(r.edits) }}{{ ', ' if not loop.last }}{% endfor %}</small></div>
-<div class="tile"><span>Waiting for a score</span><b>{{ s.waiting_for_score }}</b><small>{% for r in s.score_lag %}{{ r.wiki }} mean delay {{ '%.1f'|format(r.mean_lag) }} s{{ ', ' if not loop.last }}{% endfor %}</small></div>
-{% for w, b in s.bursts.items() %}<div class="tile"><span>Bursts, {{ w }}</span><b>{% if b is none %}not known{% else %}{{ 'BURST' if b.burst else 'normal' }}{% endif %}</b><small>{% if b is none %}the last 25 h were not fully collected{% else %}last hour {{ '%.1f'|format(b.recent) }} edits per 15 min, usually {{ '%.1f'|format(b.usual) }}{% endif %}</small></div>{% endfor %}
-</div>
-<section class="card"><h2>Edits and labels</h2>{{ table(['wiki','edits','tag_observed','tag_not_observed','unknown','waiting','last_received'], s.labels) }}</section>
-<section class="card"><h2>Edits per hour (last 24 h)</h2>{{ table(['wiki','hour','edits','bots','scored'], s.hourly) }}</section>
-<section class="card"><h2>Delay from receipt to score, seconds</h2>{{ table(['wiki','scored','mean_lag','max_lag'], s.score_lag) }}</section>
-<section class="card"><h2>Sessions</h2>{{ table(['session_id','started_at','ended_at','end_reason','events_seen','events_stored','duplicates','quarantined'], s.sessions) }}</section>
-<section class="card"><h2>Gaps</h2>{{ table(['kind','gap_start_ts','gap_end_ts','seconds'], s.gaps) }}</section>
-<section class="card"><h2>Quarantined events</h2>{{ table(['reason','n'], s.quarantine) }}</section>
-<section class="card"><h2>Editor categories (edits without bot flag)</h2>{{ table(['wiki','category','edits','editors'], s.categories) }}</section>
-<section class="card"><h2>Patroller judgements</h2>{{ table(['wiki','judgement','n'], s.judgements) }}</section>
+<div class="livebar"><button type="button" id="live-toggle" aria-pressed="false" hidden>Pause updates</button><span id="live-state" class="note" role="status"></span>
+<noscript><span class="note">Reload the page for new numbers.</span></noscript></div>
+<div id="live" class="stack" data-src="{{ url_for('monitor_live') }}" data-every="60">{% include "monitor_live.html" %}</div>
 {% endblock %}

@@ -22,3 +22,4 @@ BURST_RATIO = 2.0                                       # edits in the closed ho
 HISTORY_HOURS = 168                                     # longest history a feature uses
 MIN_COVERAGE = 0.95                                     # share of a period the collector must have been running
 STALE_S = 300                                           # no heartbeat for this long: collector looks stopped
+TOTALS_S = 300                                          # all-time totals of the reloaded monitor part are recomputed at most this often
