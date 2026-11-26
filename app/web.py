@@ -7,9 +7,7 @@ from datetime import datetime, timezone
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException, SecurityError
 
-from analysis import features
-
-from . import charts, config, history, live_charts, live_db, queries
+from . import charts, config, history, live_charts, live_db, queries, scoring
 from .signs import SIGNS, signs
 
 
@@ -103,8 +101,9 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
     @app.get("/edit/<wiki>/<int:rev_id>")
     def edit(wiki, rev_id):
         row = find(wiki, rev_id)
-        f = features.as_of(conn(), wiki, rev_id, bundle.lagged)
+        f = scoring.live_features(conn(), wiki, rev_id, bundle.lagged)
         return render_template("edit.html", row=row, features=f, scores=queries.scores(conn(), bundle, wiki, rev_id),
+                               raw_windows=queries.scored_before(conn(), wiki, rev_id, scoring.rule_since(conn())),
                                signs=signs(f, bundle.info["chosen"][wiki]["baseline"]),
                                judgements=queries.rows(conn(), queries.JUDGED, (wiki, rev_id)),
                                # shown only after the judgement, which it would influence

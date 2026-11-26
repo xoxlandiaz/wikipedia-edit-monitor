@@ -23,3 +23,8 @@ HISTORY_HOURS = 168                                     # longest history a feat
 MIN_COVERAGE = 0.95                                     # share of a period the collector must have been running
 STALE_S = 300                                           # no heartbeat for this long: collector looks stopped
 TOTALS_S = 300                                          # all-time totals of the reloaded monitor part are recomputed at most this often
+# Window features of a receipt window disturbed by collection (live only, added 2026-11-26 after the Q2 test):
+DOWNTIME_TOLERANCE_S = 90                               # more recorded collector downtime than this in the window,
+                                                        # or no edit received in it at all
+CATCH_UP_SHARE = 0.5                                    # or more than this share of its edits received late (replay)
+NORM_DISTURBED_SHARE = 0.1                              # the deviation is unknown above this share of disturbed norm windows

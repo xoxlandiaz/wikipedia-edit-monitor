@@ -98,6 +98,12 @@ def scores(conn, bundle, wiki, rev_id):
     return {m: by_version.get(bundle.version(wiki, m)) for m in config.METHODS}
 
 
+def scored_before(conn, wiki, rev_id, since):
+    """True if the edit's scores were stored before `since` (None: the rule has not scored yet)."""
+    first = conn.execute("SELECT MIN(scored_at) FROM edit_scores WHERE wiki = ? AND rev_id = ?", (wiki, rev_id)).fetchone()[0]
+    return first is not None and (since is None or first < since)
+
+
 def baseline_versions(bundle):
     return [bundle.version(w, "baseline") for w in config.WIKIS]
 
