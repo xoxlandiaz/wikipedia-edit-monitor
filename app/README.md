@@ -24,7 +24,8 @@ python3 -m venv .venv && .venv/bin/pip install -r app/requirements.txt
 On a server it runs as the systemd service `wikimon-app` (`deploy/wikimon-app.service`, installed by
 `deploy/setup_app.sh`) from the files of `deploy/server_files.txt` only, with its own live database and key under
 `/srv/wikimon/app/data/live` and no access to the assessed data; the page stays on 127.0.0.1 and is opened through
-an SSH tunnel. `run` ends with an error when its collector stops by itself, so that the service starts everything
+an SSH tunnel, or, after `deploy/setup_lan.sh`, also on the server's private network address with sign-in and
+HTTPS (`--host`). `run` ends with an error when its collector stops by itself, so that the service starts everything
 again rather than show a page without collection. Steps, in Russian: `deploy/APP_MIGRATION.md`.
 
 The models are in `app/model_files/` (file and its record with SHA256; checked before loading, because opening a
@@ -38,6 +39,7 @@ git-ignored; the database cannot be continued without its key). No account, key 
 | `python -m app score` | score everything without a score that was received after the models became available |
 | `python -m app serve` | page and scorer without the collector |
 | `python -m app build-models` | make `app/model_files/live_models.joblib` from `data/analysis` |
+| `python -m app set-password` | set the one account that the page asks for (password stored as a hash in `data/live/login.json`) |
 | `python -m app build-history` | make `app/history_files/history.json` from `data/analysis` and the assessed database (read-only, hash checked) |
 
 Pages: `/` live edits (titles of the edits of the last seconds around a globe drawn for this project, edits per minute of
@@ -155,6 +157,15 @@ Volume test on synthetic data (400,000 edits of one wiki in 3 days): 30 ms per e
   up to about two minutes when Wikimedia asks it to slow down. Further Ctrl+C are ignored meanwhile.
 * The queue shows the latest judgement of any session, so that nobody reviews an edit twice; it may influence others.
 * With `run`, edits older than 24 h that were never scored stay unscored; `python -m app score` does them.
-* Flask's development server, bound to this computer only. There are no user accounts: a judgement carries a random
-  session identifier.
+* Flask's development server, bound to 127.0.0.1, and with `--host ADDRESS` also to one private network address. A
+  network address needs the account (`set-password`) and HTTPS (`data/live/tls.crt`, `tls.key`; made by
+  `deploy/setup_lan.sh`, self-signed); once an account is set, every page except the sign-in needs it, also on
+  127.0.0.1. One account only. A wrong attempt is counted before the password hash is computed, and at most two
+  hashes run at once: five wrong passwords from one address lock it out for 15 minutes, twenty from all network
+  addresses close the sign-in to the network for 15 minutes (not to 127.0.0.1, the SSH tunnel; collection goes on). A sign-in lasts 14 days from signing in and survives a
+  restart (`data/live/session.key`); signing out ends every sign-in made before it, also copied cookies. TLS
+  handshakes happen in the connection's thread and every read times out after 30 s, so a silent connection cannot
+  stop the page. Only 127.0.0.1 must be bound at start; a network address that cannot be bound is tried again every
+  30 s. Still Werkzeug's development server: meant for one person on a local network behind the firewall; the SSH
+  tunnel stays the safest way in. A judgement still carries a random session identifier, not the account.
 * Page titles and account categories are public Wikipedia data; user names are stored only as HMAC pseudonyms.

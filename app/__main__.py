@@ -1,12 +1,16 @@
 """Command line: python -m app {init,collect,score,serve,run,build-models,build-history}"""
 import argparse
 import logging
+import os
 import signal
 import sys
 import threading
 from pathlib import Path
 
-from . import bundle, collecting, config, history, live_db, scoring
+from . import bundle, collecting, config, history, live_db, login, scoring
+
+log = logging.getLogger(__name__)
+RETRY_BIND_S = 30
 
 
 def handle_stop_signals(handler):
@@ -24,14 +28,55 @@ def minutes(value):
 
 def serve(args, models, key=None):
     """Web page and scorer; with a key also the collector. Ends on Ctrl+C or `kill`, or when the collector ends by
-    itself: then it returns the collector's reason, so that a service manager can start everything again."""
+    itself: then it returns the collector's reason, so that a service manager can start everything again.
+    127.0.0.1 is bound before anything starts; a network address is only a convenience: while it cannot be bound
+    (no network yet at boot, a changed address), collection goes on and binding is tried again."""
     from werkzeug.serving import make_server
 
     from .web import create_app
     state, stop = {}, threading.Event()
     live_db.open_live(args.db).close()
-    # binds the port first: if it is taken, nothing else is started
-    server = make_server("127.0.0.1", args.port, create_app(models, args.db, state, past=history.load_or_none()), threaded=True)
+    network, web = access(args)
+    context = web.pop("context", None)
+    app = create_app(models, args.db, state, past=history.load_or_none(), **web)
+    scheme = "https" if context else "http"
+
+    def listen(host):
+        try:
+            server = make_server(host, args.port, app, threaded=True, request_handler=login.Handler)
+        except SystemExit as exc:               # Werkzeug ends the process when it cannot bind
+            raise OSError(f"the address cannot be used (see the message above): {exc}") from None
+        return login.use_tls(server, context) if context else server
+
+    try:
+        server = listen("127.0.0.1")            # if the port is taken, nothing else is started
+    except OSError as exc:
+        raise SystemExit(f"cannot listen on 127.0.0.1:{args.port} ({exc}); is another copy running?") from exc
+    servers, lock = [server], threading.Lock()
+
+    def shut_all():
+        with lock:
+            running = list(servers)
+        for s in running:                       # from own threads: shutdown waits for serve_forever
+            threading.Thread(target=s.shutdown, name="shutdown", daemon=True).start()
+
+    def on_network(host):
+        while not stop.is_set():
+            try:
+                s = listen(host)
+            except OSError as exc:
+                log.warning("cannot listen on %s:%s (%s); trying again in %s s", host, args.port, exc, RETRY_BIND_S)
+                stop.wait(RETRY_BIND_S)
+                continue
+            with lock:
+                if stop.is_set():
+                    s.server_close()
+                    return
+                servers.append(s)
+            print(f"open {scheme}://{host}:{s.server_port}", flush=True)
+            s.serve_forever()
+            return
+
     threads = [threading.Thread(target=scoring.worker, name="scorer", daemon=True,
                                 args=(lambda: live_db.open_live(args.db), models, stop, state))]
     runner, ended = None, []
@@ -40,26 +85,59 @@ def serve(args, models, key=None):
         reason = runner.run()
         if not stop.is_set():                   # not asked to stop: a page without collection would look alive
             ended.append(str(reason))
-            # from its own thread: shutdown waits for serve_forever, which may not have started
-            threading.Thread(target=server.shutdown, name="shutdown", daemon=True).start()
+            stop.set()
+            shut_all()
     if key is not None:
         runner = collecting.Runner(args.db, key, state)
         threads.append(threading.Thread(target=collect, name="collector", daemon=True))
+    others = [threading.Thread(target=on_network, args=(h,), name=f"web {h}", daemon=True) for h in network]
     try:
-        for t in threads:
+        for t in threads + others:
             t.start()
-        print(f"open http://127.0.0.1:{server.server_port}  (Ctrl+C stops everything)", flush=True)
+        print(f"open {scheme}://127.0.0.1:{server.server_port}  (Ctrl+C stops everything)", flush=True)
         server.serve_forever()                                      # returns on KeyboardInterrupt
     finally:
         handle_stop_signals(signal.SIG_IGN)     # a second Ctrl+C would lose the collector's session
         print("stopping; the collector closes its session, this may take a minute", flush=True)
-        stop.set()
+        stop.set()                              # the collector first: a stuck connection must not delay it
         if runner is not None:
             runner.stop()
+        shut_all()
+        for t in others:
+            t.join(timeout=5)
         for t in threads:
             if t.ident is not None:             # it was started
                 t.join(timeout=collecting.JOIN_S + 10)
     return ended[0] if ended else None
+
+
+def access(args):
+    """The network addresses to listen on besides 127.0.0.1, and the sign-in of the page. A network address needs
+    an account and HTTPS; an account, once set, is needed on every address."""
+    network = list(dict.fromkeys(login.check_host(h) for h in args.host or []))
+    account = login.load_account(config.LOGIN_FILE)
+    if network and account is None:
+        raise login.LoginError(f"{', '.join(network)} is a network address: set a password first "
+                               "(python -m app set-password)")
+    web = {"hosts": network}
+    if account is not None:
+        web.update(guard=login.Guard(config.LOGIN_FILE), secret_key=login.session_key(config.SESSION_KEY_FILE))
+    if network:
+        web.update(context=login.tls_context(config.TLS_CERT, config.TLS_KEY), secure=True)
+    return network, web
+
+
+def set_password():
+    import getpass
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        raise login.LoginError("run it as the service user, so that the service can read the file: "
+                               "sudo -u wikimon .venv/bin/python -m app set-password")
+    user = input("user name: ").strip()
+    first = getpass.getpass("new password: ")
+    if first != getpass.getpass("the same password again: "):
+        raise login.LoginError("the two passwords differ; nothing was changed")
+    login.set_password(config.LOGIN_FILE, user, first)
+    print(f"stored in {config.LOGIN_FILE} (only its hash); earlier sign-ins have ended")
 
 
 def score_all(conn, models):
@@ -78,12 +156,15 @@ def main(argv=None):
         "init": "create the live database", "collect": "collect new edits for some minutes",
         "score": "score the edits that have no score yet", "serve": "web page and scorer, without the collector",
         "run": "collector, scorer and web page together", "build-models": "make the model bundle from data/analysis",
-        "build-history": "make the file of historical days from data/analysis and the assessed database (read-only)"}
+        "build-history": "make the file of historical days from data/analysis and the assessed database (read-only)",
+        "set-password": "set the account that the page asks for (needed for a network address)"}
     for name, text in commands.items():
         s = sub.add_parser(name, help=text)
         if name == "build-models":
             s.add_argument("--analysis", type=Path, default=config.ROOT / "data" / "analysis")
             s.add_argument("--target", type=Path, default=config.BUNDLE)
+            continue
+        if name == "set-password":
             continue
         if name == "build-history":
             s.add_argument("--db", help="assessed database (default: $WIKIMON_DB); opened read-only")
@@ -97,6 +178,9 @@ def main(argv=None):
             s.add_argument("--minutes", type=minutes, default=2)
         if name in ("serve", "run"):
             s.add_argument("--port", type=int, default=8765)
+            s.add_argument("--host", action="append", metavar="ADDRESS",
+                           help="also listen on this private network address (needs set-password and HTTPS); "
+                                "127.0.0.1 is always used")
         if name in ("score", "serve", "run"):
             s.add_argument("--bundle", type=Path, default=config.BUNDLE)
     args = p.parse_args(argv)
@@ -104,6 +188,9 @@ def main(argv=None):
     lock = None
     handle_stop_signals(signal.default_int_handler)
     try:
+        if args.cmd == "set-password":
+            set_password()
+            return 0
         if args.cmd == "build-models":
             print(bundle.build(args.analysis, args.target))
             return 0
@@ -130,7 +217,7 @@ def main(argv=None):
             ended = serve(args, models, key)
             if ended is not None:
                 sys.exit(f"the collector ended by itself ({ended}; see the log above); everything was stopped")
-    except (live_db.LiveDbError, bundle.BundleError, history.HistoryError) as exc:
+    except (live_db.LiveDbError, bundle.BundleError, history.HistoryError, login.LoginError) as exc:
         sys.exit(str(exc))
     except KeyboardInterrupt:
         sys.exit("interrupted")

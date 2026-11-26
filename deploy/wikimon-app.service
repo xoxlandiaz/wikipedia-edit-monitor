@@ -1,7 +1,8 @@
 # systemd unit for the live application (collector, scorer, web page) of the Wikipedia Edit Behaviour Monitor.
 # Its own live database and key in /srv/wikimon/app/data/live; the assessed database is not even visible to it.
 # Install: sudo bash deploy/setup_app.sh (copies this file to /etc/systemd/system/).
-# The page listens on 127.0.0.1 only; open it through an SSH tunnel (APP_MIGRATION.md).
+# The page listens on 127.0.0.1 (SSH tunnel), and with deploy/setup_lan.sh also on the server's local address,
+# then with sign-in and HTTPS (APP_MIGRATION.md).
 [Unit]
 Description=Wikipedia Edit Behaviour Monitor live application
 Wants=network-online.target time-sync.target
@@ -19,7 +20,9 @@ Type=simple
 User=wikimon
 Group=wikimon
 WorkingDirectory=/srv/wikimon/app
-ExecStart=/srv/wikimon/app/.venv/bin/python -m app run --port 8765
+# deploy/setup_lan.sh writes WIKIMON_APP_ARGS=--host <address> there to open the page to the local network
+EnvironmentFile=-/etc/wikimon-app.env
+ExecStart=/srv/wikimon/app/.venv/bin/python -m app run --port 8765 $WIKIMON_APP_ARGS
 # SIGINT and SIGTERM both close the collector's session; the scorer and the collector are each given up to 130 s
 KillSignal=SIGINT
 TimeoutStopSec=300

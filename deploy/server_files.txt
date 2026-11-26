@@ -10,6 +10,7 @@ app/config.py
 app/history.py
 app/live_charts.py
 app/live_db.py
+app/login.py
 app/queries.py
 app/scoring.py
 app/signs.py
@@ -46,6 +47,7 @@ wikimon/mwapi.py
 wikimon/pseudonym.py
 wikimon/schema.sql
 deploy/setup_app.sh
+deploy/setup_lan.sh
 deploy/wikimon-app.service
 deploy/requirements-server.txt
 deploy/server_files.txt

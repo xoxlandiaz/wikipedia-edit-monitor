@@ -4,6 +4,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LIVE_DB = ROOT / "data" / "live" / "live.sqlite"
 KEY_FILE = ROOT / "data" / "live" / "hmac.key"          # created on first use, git-ignored
+# Sign-in, needed when the page listens on a network address (python -m app set-password; deploy/setup_lan.sh)
+LOGIN_FILE = ROOT / "data" / "live" / "login.json"     # the account: user name and password hash
+SESSION_KEY_FILE = ROOT / "data" / "live" / "session.key"
+TLS_CERT = ROOT / "data" / "live" / "tls.crt"
+TLS_KEY = ROOT / "data" / "live" / "tls.key"
+SESSION_DAYS = 14                                       # a sign-in lasts this long
 BUNDLE = Path(__file__).resolve().parent / "model_files" / "live_models.joblib"
 HISTORY = Path(__file__).resolve().parent / "history_files" / "history.json"
 DATASET = "smoke_test"                                  # the collector's name for a non-assessed database

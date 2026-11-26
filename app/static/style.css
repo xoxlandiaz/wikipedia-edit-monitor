@@ -12,6 +12,8 @@ p { margin:0 0 10px; max-width:74ch; } .lead { color:var(--ink-2); } .note { col
 header.top { background:var(--surface); border-bottom:1px solid var(--grid); position:sticky; top:0; z-index:5; }
 header.top div { max-width:1120px; margin:0 auto; padding:0 20px; display:flex; gap:4px 22px; align-items:center; flex-wrap:wrap; }
 header.top strong { padding:12px 0; margin-right:auto; letter-spacing:-.01em; } header.top a { color:var(--ink-2); text-decoration:none; padding:13px 2px 10px; border-bottom:3px solid transparent; }
+header.top form.signout { margin:0; } header.top form.signout button { background:var(--surface); color:var(--ink); border-color:var(--axis); font-weight:500; padding:4px 10px; }
+.signin { max-width:360px; margin:40px auto; } form.signin-form { display:grid; gap:12px; } form.signin-form label { display:grid; gap:4px; color:var(--ink-2); }
 header.top a:hover { color:var(--ink); } header.top a[aria-current] { color:var(--ink); border-color:var(--accent); font-weight:600; }
 main { max-width:1120px; margin:0 auto; padding:26px 20px 64px; display:grid; gap:18px; } main > * { min-width:0; margin:0; }
 .card { background:var(--surface); border:1px solid var(--ring); border-radius:12px; padding:18px 20px; } .card > .note:last-child { margin-bottom:0; }

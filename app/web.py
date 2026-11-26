@@ -2,12 +2,12 @@
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException, SecurityError
 
-from . import charts, config, history, live_charts, live_db, queries, scoring
+from . import charts, config, history, live_charts, live_db, login, queries, scoring
 from .signs import SIGNS, signs
 
 
@@ -34,11 +34,18 @@ def diff_url(row):
     return f"https://{row['wiki'][:2]}.wikipedia.org/w/index.php?diff={int(row['rev_id'])}{old}"
 
 
-def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.time, past=None):
+def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.time, past=None,
+               guard=None, hosts=(), secure=False):
+    """`guard` (a login.Guard) makes every page except the sign-in need the account; `hosts` are the network
+    addresses the page also answers to; `secure` marks the session cookie for HTTPS only."""
     app = Flask(__name__)
     app.config.update(SECRET_KEY=secret_key or secrets.token_hex(32), SESSION_COOKIE_SAMESITE="Lax",
-                      SESSION_COOKIE_HTTPONLY=True, MAX_CONTENT_LENGTH=16 * 1024,
-                      TRUSTED_HOSTS=["127.0.0.1", "localhost"])
+                      SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SECURE=secure, MAX_CONTENT_LENGTH=16 * 1024,
+                      PERMANENT_SESSION_LIFETIME=timedelta(days=config.SESSION_DAYS),
+                      SESSION_REFRESH_EACH_REQUEST=False,       # a sign-in ends SESSION_DAYS after it was made
+                      SESSION_COOKIE_NAME="__Host-wikimon" if secure else "session",
+                      TRUSTED_HOSTS=["127.0.0.1", "localhost", *hosts])
+    app.jinja_env.globals.update(sign_in=guard is not None)
     app.jinja_env.globals.update(diff_url=diff_url, wikis=config.WIKIS, methods=config.METHODS, names=charts.NAMES)
     app.jinja_env.filters["utc"] = lambda ts: "-" if ts is None else \
         datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -65,6 +72,74 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
     def identity():
         session.setdefault("who", secrets.token_hex(8))         # random, not linked to a person
         session.setdefault("csrf", secrets.token_hex(16))
+
+    def signed_in():
+        try:
+            account = guard.current()
+        except login.LoginError as exc:
+            app.logger.error("%s", exc)
+            return False
+        return account is not None and session.get("user") == account["user"] \
+            and session.get("version") == login.version(account) \
+            and session.get("at", 0) > account["signed_out"]
+
+    @app.before_request
+    def require_sign_in():
+        if guard is None or request.routing_exception is not None:     # foreign Host, unknown page: its error
+            return None
+        if request.endpoint in ("sign_in", "static") or signed_in():
+            return None
+        if request.path.startswith("/api/"):
+            return jsonify(error="sign in first"), 401
+        target = request.full_path if request.query_string else request.path
+        return redirect(url_for("sign_in", next=target))
+
+    def form_token_ok():
+        return secrets.compare_digest(request.form.get("csrf", "").encode(), session["csrf"].encode())
+
+    @app.route("/login", methods=["GET", "POST"])
+    def sign_in():
+        if guard is None:
+            return redirect(url_for("home"))
+        target = login.safe_next(request.values.get("next")) or url_for("home")
+        error, code = None, 200
+        if request.method == "POST":
+            address = request.remote_addr or "?"
+            if not form_token_ok():
+                error, code = "The form has expired; try again.", 400
+            else:
+                try:
+                    result = guard.attempt(address, request.form.get("user", ""), request.form.get("password", ""))
+                except login.LoginError as exc:
+                    app.logger.error("%s", exc)
+                    result = "wrong"
+                if result == "ok":
+                    account = guard.current()
+                    session.clear()                         # a new session: nothing from before the sign-in
+                    session.permanent = True
+                    session.update(user=account["user"], version=login.version(account), at=guard.signed_in_at(),
+                                   who=secrets.token_hex(8), csrf=secrets.token_hex(16))
+                    app.logger.warning("signed in from %s", address)
+                    return redirect(target)
+                if result == "locked":
+                    app.logger.warning("sign-in locked for %s", address)
+                    error, code = f"Too many wrong passwords; try again in {login.LOCK_S // 60} minutes.", 429
+                else:
+                    app.logger.warning("wrong user or password from %s", address)
+                    error, code = "Wrong user name or password.", 401
+        elif signed_in():
+            return redirect(target)
+        return render_template("login.html", error=error, next=target), code
+
+    @app.post("/logout")
+    def sign_out():
+        if not form_token_ok():
+            abort(400, "the form has expired; reload the page and try again")
+        if guard is not None:
+            guard.sign_out_everywhere()                 # a copied cookie must not stay valid
+            app.logger.warning("signed out from %s", request.remote_addr)
+        session.clear()
+        return redirect(url_for("sign_in"))
 
     @app.after_request
     def headers(response):
