@@ -244,8 +244,8 @@ def test_new_pages_are_counted_and_left_out_in_the_added_check(frame):
 def test_figures_are_drawn_from_the_record_only(frame, tmp_path):
     from analysis import figures
     r = q3.analyse(frame, draws=10, report=lambda _: None)
-    made = figures.draw({"wikis": {"enwiki": r, "ruwiki": r}}, tmp_path / "f")
-    assert [p.name for p in made] == list(figures.FIGURES) and all(p.stat().st_size > 10000 for p in made)
+    made = figures.draw({"q3": {"wikis": {"enwiki": r, "ruwiki": r}}}, tmp_path / "f")
+    assert [p.name for p in made] == ["q3_odds.png", "q3_hour.png"] and all(p.stat().st_size > 10000 for p in made)
 
 
 def test_interval_of_a_difference_lies_around_it():
