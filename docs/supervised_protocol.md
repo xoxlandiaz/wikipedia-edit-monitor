@@ -102,3 +102,26 @@ change the conclusion of the main test.
 - Training is from late October and the test from December: the distribution may have moved.
 - Four days give coarse intervals that are too narrow (Q2 test results).
 - The outcome is the tag, not vandalism. On Russian Wikipedia it is a lower bound of reverts.
+
+## Amendments before the freeze (1 December 2026)
+
+Made after the first validation draft (commit 5cfdf97) and an independent review of it, before the freeze. None of them
+changes the data, models, settings grid, choice rule or evaluation rules above; the draft was re-run and gave the same
+settings table and the same validation top lists.
+
+- **The model class** moved to `analysis/classifier.py`, so that the frozen model file loads outside
+  `python -m analysis.supervised`.
+- **Frozen code**: the freeze records the hashes of the files that decide a feature, score, ranking or result,
+  including the live application's feature rule (`app/scoring.py`, `app/config.py`). Both tests refuse if any of
+  them changed. Other files (figures, reproduction, documents) may change before the tests.
+- **Test days** are computed from the freeze time in the record. The freeze record is committed on the same UTC day.
+- **Lagged-cluster models**: those of `data/analysis`, checked against the frozen Q2 hash. They are the same file as
+  in the live bundle.
+- **Live copy**: taken on the server with `sqlite3 live.sqlite ".backup copy.sqlite"`; the test checks it with
+  `PRAGMA quick_check` and records its SHA256 and its `collection_meta` start before any outcome is read. The replayed
+  features of every scored edit are written with the scores.
+- **Secondary test**: refuses unless the frozen Q2 models reproduce the Q2 test rankings and the feature file is
+  the one the Q2 test used, checked before any outcome is read.
+- **Downtime** per day is the union of the recorded downtime intervals.
+- **Stored scores**: agreement with the scores stored by the live application is reported per model version, with
+  the largest difference.
