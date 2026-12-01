@@ -129,3 +129,18 @@ To work with the collected data directly, without the full reproduction: `python
 Apart from this one snapshot and `app/history_files/history.json` (daily top lists of ten days, an exception approved by the
 owner on 2026-11-26), collected data, databases, logs and the pseudonymisation key are never committed. Everything under
 `data/` is git-ignored.
+
+## Checked from a fresh clone
+
+On 1 December 2026, a fresh clone of branch `readme` at `ffd4e8f` from GitHub, on macOS 27 (Apple silicon, 10 cores)
+with Python 3.15.2, following the steps above in order:
+
+| step | result |
+|---|---|
+| 1. `make setup` | 19 s |
+| 2. new database, `run --max-minutes 1`, `status`, query | 144 new edits stored (135 enwiki, 9 ruwiki), 0 quarantined, listed by `status` and the query |
+| 3. `make test` | 538 passed, 4 skipped (they need the original `data/analysis`, which a clone does not have), 3 min |
+| 4. `app run` | all pages answered; 4,706 enwiki and 474 ruwiki new edits scored; Ctrl+C closed the session |
+| 5. `make reproduce` | 17 min; "the reproduction agrees with the committed results": freeze matched, all 88 result rows found, 12 of 12 figures byte-identical |
+
+`git status` stayed clean: everything the steps write is under the git-ignored `data/`.
