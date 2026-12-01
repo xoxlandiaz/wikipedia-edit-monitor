@@ -239,7 +239,8 @@ def test_a_changed_source_or_live_rule_refuses_the_freeze(frozen_q2, monkeypatch
     conn, out, _ = frozen_q2
     quiet(conn, out)
     real = supervised.source_hashes()
-    assert {"app/scoring.py", "app/config.py", "analysis/supervised.py"} <= set(real)
+    assert {"app/scoring.py", "app/config.py", "analysis/supervised.py", "analysis/detectors.py",
+            "analysis/clustering.py", "analysis/editor_days.py"} <= set(real)
     monkeypatch.setattr(supervised, "source_hashes", lambda: real | {"app/scoring.py": "0" * 64})
     with pytest.raises(SystemExit, match="app/scoring.py"):
         supervised.freeze(out)

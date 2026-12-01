@@ -47,8 +47,9 @@ LIVE_DAY_COUNT = 4
 
 # Files whose code decides a feature, a score, a ranking or a result of these models, the live application's feature
 # rule included. A change refuses the freeze and both tests; other files (figures, reproduction) may change meanwhile.
-CHECKED = ("supervised.py", "classifier.py", "q2.py", "q2_design.py", "ranking.py", "features.py", "lagged.py",
-           "labels.py", "config.py", "db.py", "split.py", "build.py", "q1.py")
+CHECKED = ("supervised.py", "classifier.py", "q2.py", "q2_design.py", "detectors.py", "ranking.py", "features.py",
+           "lagged.py", "clustering.py", "editor_days.py", "evaluation.py", "labels.py", "config.py", "db.py", "split.py",
+           "build.py", "q1.py")
 APP_CHECKED = ("scoring.py", "config.py")
 META_KEYS = ("dataset", "collection_start", "collection_start_iso", "key_fingerprint", "schema_version")
 
