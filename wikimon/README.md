@@ -6,20 +6,28 @@ observed at the first successful MediaWiki API check between 48 and 54 hours aft
 Approved scope: `docs/wikipedia_scope_revision_2.md` with the clarifications in
 `docs/bekov_approval_2026-10-20.md`. Standard library only (Python 3.10+); tests need pytest.
 
-## Commands (run from the `data science` folder)
+## Commands (from the repository root, macOS or Linux)
 
 ```
-python -m wikimon init   --db data\assessed\wikimon.sqlite --dataset assessed --contact "<email>"
-python -m wikimon run    --db data\assessed\wikimon.sqlite
-python -m wikimon drain  --db data\assessed\wikimon.sqlite
-python -m wikimon status --db data\assessed\wikimon.sqlite
-python -m pytest wikimon\tests
+python3 -m wikimon init   --db data/assessed/wikimon.sqlite --dataset assessed --contact "<contact>"
+python3 -m wikimon run    --db data/assessed/wikimon.sqlite
+python3 -m wikimon drain  --db data/assessed/wikimon.sqlite
+python3 -m wikimon status --db data/assessed/wikimon.sqlite
+python3 -m pytest wikimon/tests
 ```
 
-`init` fixes the collection start (default: now) and creates the pseudonymisation key at
-`%USERPROFILE%\.wikimon\hmac.key` if it does not exist. The key stays outside the repository;
-back it up, because a run with a different key is refused. `scripts\run_collector.bat` restarts
-the collector whenever it stops.
+These are the commands of the assessed collection; the collection is finished, so never run `init`, `run` or `drain`
+on that database or on the snapshot. To collect new records, use a new database with `--dataset smoke_test` and its
+own key (`--key-file`), as in the top-level README.
+
+`init` fixes the collection start (default: now) and creates the pseudonymisation key if it does not exist, by default
+at `~/.wikimon/hmac.key` (`--key-file` for another place). The key stays outside the repository; back it up, because a
+run with a different key is refused. `--contact` goes into the User-Agent header that Wikimedia asks automated clients
+to send.
+
+Where the collector ran: from 22 October on a Windows PC (the same commands with `python` and backslash paths;
+the key at `%USERPROFILE%\.wikimon\hmac.key`; `scripts\run_collector.bat` restarts the collector whenever it stops),
+from 4 November on a Linux server as the systemd unit `deploy/wikimon-collector.service` (`deploy/MIGRATION.md`).
 
 `drain` ends the collection period: stop `run` first. On its first run it records
 `collection_end` (when the last stream session stopped), the last stored edit
