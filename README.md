@@ -4,22 +4,73 @@ Individual data science and database development project (UDE5014CM).
 
 The system collects article edits of English and Russian Wikipedia from Wikimedia EventStreams
 and the MediaWiki API into SQLite, labels each edit with the `mw-reverted` tag observed 48–54 h
-after the edit, and supports the analysis (clustering, anomaly detection, ranking of edits for review).
+after the edit, and supports the analysis (clustering, anomaly detection, ranking of edits for review)
+and a live application that ranks new edits for patrollers.
 
-- `wikimon/` — collector package (standard library only, Python 3.10+); see [wikimon/README.md](wikimon/README.md)
-- `wikimon/tests/` — automated tests (`python -m pytest wikimon/tests`)
-- `scripts/run_collector.bat` — restarts the collector on Windows if it stops
-- `docs/pilot_sizing*.py` — feasibility pilot (2026-10-14), not part of the assessed dataset
+## Requirements
 
-- `snapshot/` — the collected, pseudonymised database as compressed parts; see [snapshot/README.md](snapshot/README.md)
+- macOS or Linux, `git`, `make`, and internet access (Wikimedia EventStreams, the MediaWiki API, and PyPI for setup).
+- **Python 3.15.2.** The stored models are pickled with it and with the pinned libraries in `app/requirements.txt`,
+  and are refused with other versions. The collector alone (`wikimon/`) needs only Python 3.10+ and its standard library.
+- About 3 GB of free disk space to restore the data snapshot.
+- No account, password, API key or private service. The pseudonymisation key is created by the first command that
+  needs it, and new data go to a new database, never to the assessed one.
 
-- `app/` — live application and model check on historical days; see [app/README.md](app/README.md)
-- `analysis/` — features, Q1-Q3; see [analysis/README.md](analysis/README.md)
+Tested from a fresh clone on macOS (see "Checked from a fresh clone" at the end).
 
-## Reproduce
+## 1. Set up
 
 ```
-make setup        # .venv with the pinned libraries of app/requirements.txt (includes analysis/)
+git clone https://github.com/xoxlandiaz/wikipedia-edit-monitor.git
+cd wikipedia-edit-monitor
+make setup                       # .venv with the pinned libraries (analysis and application)
+```
+
+`make setup` uses `python3`; if that is not 3.15.2, run `make setup PYTHON=/path/to/python3.15`.
+
+## 2. Collect new records
+
+A new database, its own key, one minute of live edits, then the stored records:
+
+```
+.venv/bin/python -m wikimon init --db data/demo/wikimon.sqlite --key-file data/demo/hmac.key \
+    --dataset smoke_test --contact "UDE5014CM student project"
+.venv/bin/python -m wikimon run --db data/demo/wikimon.sqlite --key-file data/demo/hmac.key --max-minutes 1
+.venv/bin/python -m wikimon status --db data/demo/wikimon.sqlite
+sqlite3 data/demo/wikimon.sqlite "SELECT wiki, rev_id, edit_type, datetime(event_ts, 'unixepoch') AS edit_time,
+    ROUND(received_ts - event_ts, 1) AS delay_s, bot_flag FROM edits ORDER BY received_ts DESC LIMIT 5"
+```
+
+`init` creates the schema (`wikimon/schema.sql`) and records the collection start. `run` validates every event,
+stores each new edit once with its session, event ID, event time and receipt time, quarantines invalid events, and
+stops after one minute. `status` and the query show what was stored. Labels follow 48–54 h after each edit while
+`run` is running; a one-minute run shows none. Details and guarantees: `wikimon/README.md`.
+
+## 3. Run the tests
+
+```
+make test                        # wikimon, analysis, app and snapshot tests; about 5 minutes, no network
+```
+
+## 4. Start the live application
+
+```
+.venv/bin/python -m app run      # collector + scorer + page; Ctrl+C stops all
+```
+
+Open <http://127.0.0.1:8765>. On the first start the application creates its own database and key in `data/live/`.
+
+- `/`: the latest edits around a globe.
+- `/queue`: the review queue, with newly scored edits after a minute.
+- `/edit/<wiki>/<rev_id>`: one edit with its warning signs and the judgement form.
+- `/monitor`: the collection monitor.
+- `/results`: how the frozen models ranked historical days. It needs no live data.
+
+Details, test specification and limitations: `app/README.md`.
+
+## 5. Reproduce the results
+
+```
 make reproduce    # restore the snapshot, rebuild every result into data/reproduce, then compare
 ```
 
@@ -59,5 +110,37 @@ Figure bytes are reported, not failed. On 26 November 2026 everything agreed: al
 (Q1 and lagged clusters) differ, by about 1e-15, from parallel arithmetic; no assignment, feature, score, ranking or
 result changes.
 
+To work with the collected data directly, without the full reproduction: `python3 snapshot/restore.py`
+(`snapshot/README.md`), then open `data/snapshot/wikimon.sqlite` read-only.
+
+## Repository
+
+- `wikimon/`: the collector (standard library only), with `wikimon/tests/`. See `wikimon/README.md`.
+- `snapshot/`: the collected, pseudonymised database as compressed parts, with a restore script. See `snapshot/README.md`.
+- `analysis/`: features and Q1–Q3, with SQL queries in `analysis/queries/`. See `analysis/README.md`.
+- `app/`: the live application and the model check on historical days. See `app/README.md`.
+- `docs/`: the approved plan and approval, protocols, results, the checkpoint register and the figures.
+- `deploy/`: the server set-up (systemd units, scripts and guides).
+- `scripts/`: read-only check scripts used during the collection.
+- `docs/pilot_sizing*.py`: the feasibility pilot (2026-10-14). It is not part of the assessed dataset.
+
+## Data rules
+
 Apart from this one snapshot and `app/history_files/history.json` (daily top lists of ten days, an exception approved by the
-owner on 2026-11-26), collected data, databases, logs and the pseudonymisation key are never committed.
+owner on 2026-11-26), collected data, databases, logs and the pseudonymisation key are never committed. Everything under
+`data/` is git-ignored.
+
+## Checked from a fresh clone
+
+On 1 December 2026, a fresh clone of branch `readme` at `ffd4e8f` from GitHub, on macOS 27 (Apple silicon, 10 cores)
+with Python 3.15.2, following the steps above in order:
+
+| step | result |
+|---|---|
+| 1. `make setup` | 19 s |
+| 2. new database, `run --max-minutes 1`, `status`, query | 144 new edits stored (135 enwiki, 9 ruwiki), 0 quarantined, listed by `status` and the query |
+| 3. `make test` | 538 passed, 4 skipped (they need the original `data/analysis`, which a clone does not have), 3 min |
+| 4. `app run` | all pages answered; 4,706 enwiki and 474 ruwiki new edits scored; Ctrl+C closed the session |
+| 5. `make reproduce` | 17 min; "the reproduction agrees with the committed results": freeze matched, all 88 result rows found, 12 of 12 figures byte-identical |
+
+`git status` stayed clean: everything the steps write is under the git-ignored `data/`.
