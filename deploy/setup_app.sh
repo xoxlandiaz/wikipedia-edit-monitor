@@ -79,9 +79,9 @@ chown -R root:root "$DEST/app" "$DEST/analysis" "$DEST/wikimon" "$DEST/.venv"
 chmod -R u=rwX,go=rX "$DEST/app" "$DEST/analysis" "$DEST/wikimon" "$DEST/.venv"
 command -v restorecon >/dev/null && restorecon -R "$UV_PYTHON_INSTALL_DIR" "$DEST" || true
 
-# The bundle checks its own hash and the library versions it was built with.
+# The bundle (and the supervised file, if present) checks its own hash and the library versions it was built with.
 ( cd "$DEST" && sudo -u wikimon "$DEST/.venv/bin/python" -c \
-  'from app import bundle; b = bundle.load(); print("models", b.info["status"], b.digest)' )
+  'from app import bundle; b = bundle.load(); print("models", b.info["status"], b.digest, "methods:", *b.methods)' )
 
 timedatectl set-ntp true || true
 install -m 644 "$SRC/deploy/wikimon-app.service" /etc/systemd/system/wikimon-app.service

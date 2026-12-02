@@ -32,10 +32,12 @@ RULE_KEY = "disturbed_window_rule_since"
 def register(conn, bundle):
     """One row per wiki and method in `models`; needed before a score can refer to it."""
     for wiki in config.WIKIS:
-        for method in config.METHODS:
+        for method in bundle.methods:
+            info = bundle.supervised if method in config.SUPERVISED else bundle.info
+            kind = "supervised models (issue #25)" if method in config.SUPERVISED else "Q2 models"
             conn.execute("INSERT OR IGNORE INTO models VALUES (?, ?, ?, ?, ?, ?)", (
-                bundle.version(wiki, method), wiki, bundle.info["fitted_at"], bundle.info["available_at"],
-                bundle.info["train_end_ts"], f"{method}, {bundle.info['status']} Q2 models; available_at: the later "
+                bundle.version(wiki, method), wiki, info["fitted_at"], info["available_at"],
+                bundle.info["train_end_ts"], f"{method}, {info['status']} {kind}; available_at: the later "
                 "of the last validation label used for the choice and the making of this file"))
     conn.execute("INSERT OR IGNORE INTO collection_meta VALUES (?, ?)", (RULE_KEY, repr(time.time())))
     conn.commit()
@@ -163,15 +165,16 @@ def _store(conn, bundle, wiki, found, failed):
 
 
 def _store_frame(conn, bundle, wiki, frame):
-    scores = {m: bundle.models[wiki][m].score(frame) for m in config.METHODS}
+    scores = {m: bundle.models[wiki][m].score(frame) for m in bundle.methods}
     if not all(np.isfinite(v).all() for v in scores.values()):
         raise ValueError("score is not a number")
     now = time.time()
     with conn:                          # all methods of an edit or none
         for m, values in scores.items():
+            since = bundle.available_at(m)          # a method never scores an edit received before it was available
             conn.executemany("INSERT INTO edit_scores VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", [
                 (wiki, int(rev), bundle.version(wiki, m), float(v), now)
-                for rev, v in zip(frame["rev_id"], values, strict=True)])
+                for rev, v, t_r in zip(frame["rev_id"], values, frame["t_r"], strict=True) if t_r >= since])
     return len(frame)
 
 

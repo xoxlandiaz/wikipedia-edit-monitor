@@ -7,7 +7,7 @@
 {% if info.status != 'frozen' %}<p class="warn">Draft models: Q2 is not frozen and has not been evaluated on the test days.</p>{% endif %}
 <form class="inline" method="get">
 <label>Wiki <select name="wiki">{% for w in wikis %}<option{{ ' selected' if w == wiki }}>{{ w }}</option>{% endfor %}</select></label>
-<label>Score <select name="method">{% for m in methods %}<option value="{{ m }}"{{ ' selected' if m == method }}>{{ names[m] }}</option>{% endfor %}</select></label>
+<label>Score <select name="method">{% for m in live_methods %}<option value="{{ m }}"{{ ' selected' if m == method }}>{{ names[m] }}</option>{% endfor %}</select></label>
 <label>Last hours <input name="hours" type="number" min="1" max="168" value="{{ hours }}"></label>
 <button>Show</button></form>
 <section class="card"><div class="wrap"><table><thead><tr><th class="n">#</th><th class="n">Score</th><th>Page</th><th>Account</th><th class="n">Size</th><th>Received</th><th>Judgement</th></tr></thead><tbody>
