@@ -154,7 +154,7 @@ def queue(conn, bundle, wiki, now, rows=None):
     per_hour = {h: r["scored"] for h, r in (scored(conn, bundle, wiki, now) if rows is None else rows).items()}
     total = sum(per_hour.values())
     lines = []
-    for m in config.METHODS:
+    for m in bundle.methods:
         per = {}
         for r in queries.queue(conn, bundle, wiki, m, HOURS, now=now):
             h = int(r["received_ts"] // 3600)

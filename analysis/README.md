@@ -225,3 +225,21 @@ outcomes in the top 100, training variants (run by `q2` with its main results), 
 only the stored result files (their SHA256 is recorded), fits and tests nothing, and writes `robustness.json` and
 `robustness.md`. Questions, timing and findings: `docs/robustness.md`, whose tables a test compares with the generated
 report.
+
+## Supervised models (addition to Q2, issue #25)
+
+Rules fixed before any fit: `docs/supervised_protocol.md`. Logistic regression and gradient boosting on the Q2 design
+matrix, trained on the definite outcomes of the training days, settings chosen by validation PR-AUC, compared with the
+frozen Q2 baseline by the Q2 ranking rules. Needs the frozen Q2 (`q2.json`); no frozen file is changed.
+
+```
+.venv/bin/python -m analysis.supervised                 # fit and choose: supervised_draft.json, supervised.md
+.venv/bin/python -m analysis.supervised --freeze        # supervised.json, with the live test days
+.venv/bin/python -m analysis.supervised --live COPY     # main test, once: read-only copy of the live database
+.venv/bin/python -m analysis.supervised --past-test     # secondary, once: 15-18 November (second use of these days)
+```
+
+- Training uses only `tag_observed` and `tag_not_observed`; `unknown` edits are left out of training, never out of a ranking.
+- The main test replays `app.scoring.live_features` on the copy for every method, so all methods see the same
+  features as the live scorer; it compares the replayed Q2 scores with the scores the application stored at receipt.
+- Both tests write their rankings and top-list hashes before they read an outcome and refuse a second run.

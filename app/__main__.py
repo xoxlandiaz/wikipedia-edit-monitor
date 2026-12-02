@@ -156,13 +156,15 @@ def main(argv=None):
         "init": "create the live database", "collect": "collect new edits for some minutes",
         "score": "score the edits that have no score yet", "serve": "web page and scorer, without the collector",
         "run": "collector, scorer and web page together", "build-models": "make the model bundle from data/analysis",
+        "build-supervised": "make the file of the frozen supervised models from data/analysis",
         "build-history": "make the file of historical days from data/analysis and the assessed database (read-only)",
         "set-password": "set the account that the page asks for (needed for a network address)"}
     for name, text in commands.items():
         s = sub.add_parser(name, help=text)
-        if name == "build-models":
+        if name in ("build-models", "build-supervised"):
             s.add_argument("--analysis", type=Path, default=config.ROOT / "data" / "analysis")
-            s.add_argument("--target", type=Path, default=config.BUNDLE)
+            s.add_argument("--target", type=Path,
+                           default=config.BUNDLE if name == "build-models" else config.SUPERVISED_BUNDLE)
             continue
         if name == "set-password":
             continue
@@ -183,6 +185,8 @@ def main(argv=None):
                                 "127.0.0.1 is always used")
         if name in ("score", "serve", "run"):
             s.add_argument("--bundle", type=Path, default=config.BUNDLE)
+            s.add_argument("--supervised", type=Path, default=config.SUPERVISED_BUNDLE,
+                           help="file of the supervised models; used if it exists")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     lock = None
@@ -194,10 +198,13 @@ def main(argv=None):
         if args.cmd == "build-models":
             print(bundle.build(args.analysis, args.target))
             return 0
+        if args.cmd == "build-supervised":
+            print(bundle.build_supervised(args.analysis, args.target))
+            return 0
         if args.cmd == "build-history":
             print(history.build(history.open_assessed(args.db), args.analysis, args.target))
             return 0
-        models = bundle.load(args.bundle) if "bundle" in args else None
+        models = bundle.load(args.bundle, supervised=args.supervised) if "bundle" in args else None
         key = None
         if args.cmd in ("init", "run"):
             made = live_db.init(args.db, args.key_file)

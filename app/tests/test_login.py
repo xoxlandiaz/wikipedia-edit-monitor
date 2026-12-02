@@ -282,7 +282,7 @@ def test_an_address_that_cannot_be_bound_does_not_stop_the_page(live, models, tm
     paths(tmp_path, monkeypatch)
     login.set_password(config.LOGIN_FILE, "aki", PASSWORD)
     certificate()
-    monkeypatch.setattr(bundle, "load", lambda path: models)
+    monkeypatch.setattr(bundle, "load", lambda path, **kw: models)
     monkeypatch.setattr(login, "check_host", lambda h: h)
     monkeypatch.setattr(cli, "RETRY_BIND_S", 0.2)
     with socket.socket() as probe:

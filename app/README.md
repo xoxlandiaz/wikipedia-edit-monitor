@@ -39,6 +39,7 @@ git-ignored; the database cannot be continued without its key). No account, key 
 | `python -m app score` | score everything without a score that was received after the models became available |
 | `python -m app serve` | page and scorer without the collector |
 | `python -m app build-models` | make `app/model_files/live_models.joblib` from `data/analysis` |
+| `python -m app build-supervised` | make `app/model_files/supervised_models.joblib` from the frozen supervised models in `data/analysis` |
 | `python -m app set-password` | set the one account that the page asks for (password stored as a hash in `data/live/login.json`) |
 | `python -m app build-history` | make `app/history_files/history.json` from `data/analysis` and the assessed database (read-only, hash checked) |
 
@@ -48,6 +49,22 @@ collection monitor with live charts (its part `/monitor/live` is reloaded by the
 last 10 minutes and 300 edits: wiki, revision, title, receipt time, size change, new page, bot; no account),
 `/api/pulse` (human and bot edits per closed minute of the last 60, per wiki, and whether the collector runs),
 `/api/history?wiki=enwiki&method=baseline&day=2026-11-09`.
+
+## Supervised models in the live application
+
+The frozen supervised models of issue #25 (`docs/supervised_protocol.md`, `docs/supervised_freeze_record.md`) are
+shipped as `app/model_files/supervised_models.joblib`, with their record. If the file is there, the application loads
+it next to the Q2 bundle and scores every new edit with logistic regression and gradient boosting too; the review queue
+offers them as two more orders. Without the file it runs with the Q2 methods only.
+
+- The file holds exactly the frozen models: `build-supervised` refuses a models file whose SHA256 is not the one in the
+  freeze record, and loading refuses a file compared against other Q2 models than the bundle holds.
+- Each has its own model version (`live-<wiki>-<method>-<first 12 hex digits of its file>`) and row in `models`, with
+  its own `available_at`: the later of the freeze record's availability and the making of the file. Edits received
+  before it are never scored with these methods, so no stored score uses a model that did not exist at receipt.
+- The default order of the queue stays the threshold baseline.
+- The supervised main test (live days 3-6 December 2026) replays its scores on a copy of the database with the frozen
+  code, so the scores stored here are not its evidence; it reports their agreement per model version.
 
 ## Test specification
 
