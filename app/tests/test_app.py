@@ -72,7 +72,7 @@ def test_another_new_edit_changes_the_queue(live, models, client):
 
 def test_command_line_scores_what_was_collected(live, models, monkeypatch, capsys):
     live.stream(ev(10), ev(11))
-    monkeypatch.setattr(bundle, "load", lambda path: models)
+    monkeypatch.setattr(bundle, "load", lambda path, **kw: models)
     assert cli.main(["score", "--db", str(live.path)]) == 0
     assert "scored 2 edits, 0 failed" in capsys.readouterr().out
 
@@ -155,7 +155,7 @@ def test_kill_during_init_leaves_nothing_that_blocks_the_next_start(tmp_path, mo
 
 
 def test_second_interrupt_while_stopping_is_ignored(live, models, monkeypatch):
-    monkeypatch.setattr(bundle, "load", lambda path: models)
+    monkeypatch.setattr(bundle, "load", lambda path, **kw: models)
 
     class FakeServer:
         server_port = 0
@@ -187,7 +187,7 @@ def test_second_interrupt_while_stopping_is_ignored(live, models, monkeypatch):
 def test_second_collector_is_refused(live, models, monkeypatch, capsys):
     lock = collecting.Lock(live.path)
     for cmd in (["collect"], ["run", "--port", "0"]):
-        monkeypatch.setattr(bundle, "load", lambda path: models)
+        monkeypatch.setattr(bundle, "load", lambda path, **kw: models)
         with pytest.raises(SystemExit, match="already running"):
             cli.main([*cmd, "--db", str(live.path), "--key-file", str(live.key)])
     assert live.count("collection_sessions") == 0
@@ -217,7 +217,7 @@ def test_run_serves_collects_and_scores_until_stopped(live, models, monkeypatch)
         yield from sse([("b", {"wiki": "other"})])
     # this collector runs on the real clock, which is earlier than START
     usable = dataclasses.replace(models, info={**models.info, "available_at": 0})
-    monkeypatch.setattr(bundle, "load", lambda path: usable)
+    monkeypatch.setattr(bundle, "load", lambda path, **kw: usable)
     monkeypatch.setattr(config, "SCORE_EVERY_S", 0.05)
     monkeypatch.setattr(config, "PENDING_HOURS", 10 ** 6)
     original = collecting.Runner.__init__
@@ -251,7 +251,7 @@ def test_run_serves_collects_and_scores_until_stopped(live, models, monkeypatch)
 def test_collector_ending_by_itself_stops_everything(live, models, monkeypatch):
     """A page without collection would look alive; the process ends, so that a service manager starts it again.
     The real server: the collector may end before it serves."""
-    monkeypatch.setattr(bundle, "load", lambda path: models)
+    monkeypatch.setattr(bundle, "load", lambda path, **kw: models)
     monkeypatch.setattr(collecting.Runner, "run", lambda self, s=None: "error")
     started = time.monotonic()
     with pytest.raises(SystemExit, match="ended by itself"):
@@ -261,7 +261,7 @@ def test_collector_ending_by_itself_stops_everything(live, models, monkeypatch):
 
 
 def test_busy_port_stops_before_a_session_is_opened(live, models, monkeypatch):
-    monkeypatch.setattr(bundle, "load", lambda path: models)
+    monkeypatch.setattr(bundle, "load", lambda path, **kw: models)
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
@@ -734,9 +734,9 @@ def test_scoring_everything_goes_on_until_nothing_is_left(monkeypatch):
 def test_shipped_bundle_loads_and_scores(live):
     """The file in the repository, with the installed versions."""
     shipped = bundle.load()
-    shipped.info["available_at"] = START
+    shipped.info["available_at"] = shipped.supervised["available_at"] = START
     live.stream(ev(10, user="~2026-1", comment=""), ev(11, wiki="ruwiki"))
-    assert live.score(shipped) == (2, []) and live.count("edit_scores") == 2 * len(config.METHODS)
+    assert live.score(shipped) == (2, []) and live.count("edit_scores") == 2 * len(config.METHODS + config.SUPERVISED)
 
 
 def test_run_without_models_stops_before_creating_anything(tmp_path):

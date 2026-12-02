@@ -24,9 +24,9 @@ def hours_arg():
     return int(raw)
 
 
-def queue_args():
+def queue_args(methods=config.METHODS):
     return (choice(request.args.get("wiki", "enwiki"), config.WIKIS, "wiki"),
-            choice(request.args.get("method", "baseline"), config.METHODS, "method"), hours_arg())
+            choice(request.args.get("method", "baseline"), methods, "method"), hours_arg())
 
 
 def diff_url(row):
@@ -46,7 +46,8 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
                       SESSION_COOKIE_NAME="__Host-wikimon" if secure else "session",
                       TRUSTED_HOSTS=["127.0.0.1", "localhost", *hosts])
     app.jinja_env.globals.update(sign_in=guard is not None)
-    app.jinja_env.globals.update(diff_url=diff_url, wikis=config.WIKIS, methods=config.METHODS, names=charts.NAMES)
+    app.jinja_env.globals.update(diff_url=diff_url, wikis=config.WIKIS, methods=config.METHODS, names=charts.NAMES,
+                                 live_methods=bundle.methods)
     app.jinja_env.filters["utc"] = lambda ts: "-" if ts is None else \
         datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
@@ -174,7 +175,7 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
 
     @app.get("/queue")
     def index():
-        wiki, method, hours = queue_args()
+        wiki, method, hours = queue_args(bundle.methods)
         found = queries.queue(conn(), bundle, wiki, method, hours, now=clock())
         return render_template("queue.html", rows=found, wiki=wiki, method=method, hours=hours,
                                status=queries.health(conn(), clock(), state), info=bundle.info)
@@ -252,7 +253,7 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
 
     @app.get("/api/queue")
     def api_queue():
-        wiki, method, hours = queue_args()
+        wiki, method, hours = queue_args(bundle.methods)
         return jsonify(wiki=wiki, method=method, hours=hours, model_status=bundle.info["status"],
                        edits=queries.queue(conn(), bundle, wiki, method, hours, now=clock()))
 

@@ -21,6 +21,7 @@ app/model_files
 app/history_files
 analysis/__init__.py
 analysis/build.py
+analysis/classifier.py
 analysis/clustering.py
 analysis/config.py
 analysis/db.py

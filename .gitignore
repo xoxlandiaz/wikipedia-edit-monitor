@@ -25,6 +25,8 @@ visuals/
 *.joblib
 # Exception approved by the owner: the models of the live application, so that a clean checkout runs
 !app/model_files/live_models.joblib
+# and, on the same terms, the frozen supervised models (issue #25; 0.4 MB)
+!app/model_files/supervised_models.joblib
 
 # OS / editors
 .DS_Store

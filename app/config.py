@@ -11,11 +11,14 @@ TLS_CERT = ROOT / "data" / "live" / "tls.crt"
 TLS_KEY = ROOT / "data" / "live" / "tls.key"
 SESSION_DAYS = 14                                       # a sign-in lasts this long
 BUNDLE = Path(__file__).resolve().parent / "model_files" / "live_models.joblib"
+# Supervised models (issue #25), frozen 2026-12-01; optional: without the file the application uses the Q2 models only
+SUPERVISED_BUNDLE = Path(__file__).resolve().parent / "model_files" / "supervised_models.joblib"
 HISTORY = Path(__file__).resolve().parent / "history_files" / "history.json"
 DATASET = "smoke_test"                                  # the collector's name for a non-assessed database
 CONTACT = "UDE5014CM student project (Wikipedia Edit Behaviour Monitor)"
 
-METHODS = ("baseline", "iforest", "lof")                # the default is the best method on validation
+METHODS = ("baseline", "iforest", "lof")                # the frozen Q2 methods; the default is the baseline
+SUPERVISED = ("logistic", "boosting")                   # scored too when the supervised file is present
 WIKIS = ("enwiki", "ruwiki")
 JUDGEMENTS = ("harmful", "not_harmful", "unsure")
 MAX_HOURS = 168

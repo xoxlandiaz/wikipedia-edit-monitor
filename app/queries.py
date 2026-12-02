@@ -112,7 +112,7 @@ def detail(conn, wiki, rev_id):
 def scores(conn, bundle, wiki, rev_id):
     by_version = {r[0]: r[1] for r in conn.execute(
         "SELECT model_version, score FROM edit_scores WHERE wiki = ? AND rev_id = ?", (wiki, rev_id))}
-    return {m: by_version.get(bundle.version(wiki, m)) for m in config.METHODS}
+    return {m: by_version.get(bundle.version(wiki, m)) for m in bundle.methods}
 
 
 def scored_before(conn, wiki, rev_id, since):

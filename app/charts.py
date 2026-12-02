@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 
 W, H, LEFT, RIGHT, TOP, BOTTOM = 720, 300, 44, 118, 14, 38
 GAP = 26                    # between the unseen days and the test days: the lines are not joined there
-NAMES = {"baseline": "Simple rule (baseline)", "iforest": "Isolation Forest", "lof": "LOF", "random": "Random choice"}
+NAMES = {"baseline": "Simple rule (baseline)", "iforest": "Isolation Forest", "lof": "LOF",
+         "logistic": "Logistic regression", "boosting": "Gradient boosting", "random": "Random choice"}
 
 
 def day_name(day, year=False):
