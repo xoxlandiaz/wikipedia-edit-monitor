@@ -1,0 +1,324 @@
+{
+ "built_at": "2026-12-02T17:26:40.629529+00:00",
+ "frozen_at": "2026-12-01T06:53:42.210858+00:00",
+ "models_file_sha256": "e4c9cefe6a5b2f8cb66c528a482986e9d5d54cd835eaa97039ef297f459ba18c",
+ "periods": {
+  "past": {
+   "evaluated_at": "2026-12-01T06:54:28.676034+00:00",
+   "wikis": {
+    "enwiki": {
+     "edits": 349706,
+     "days": [
+      {
+       "day": 20772,
+       "k": 100,
+       "eligible": 88262,
+       "tagged": 44,
+       "unknown": 0,
+       "precision": 0.44,
+       "base_rate": 0.05567650927563841,
+       "methods": {
+        "baseline": {
+         "precision": 0.44,
+         "tagged": 44,
+         "unknown": 0
+        },
+        "logistic": {
+         "precision": 0.63,
+         "tagged": 63,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.67,
+         "tagged": 67,
+         "unknown": 0
+        }
+       }
+      },
+      {
+       "day": 20773,
+       "k": 100,
+       "eligible": 89131,
+       "tagged": 61,
+       "unknown": 1,
+       "precision": 0.6161616161616161,
+       "base_rate": 0.05989281982720848,
+       "methods": {
+        "baseline": {
+         "precision": 0.6161616161616161,
+         "tagged": 61,
+         "unknown": 1
+        },
+        "logistic": {
+         "precision": 0.65,
+         "tagged": 65,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.79,
+         "tagged": 79,
+         "unknown": 0
+        }
+       }
+      },
+      {
+       "day": 20774,
+       "k": 100,
+       "eligible": 86336,
+       "tagged": 64,
+       "unknown": 0,
+       "precision": 0.64,
+       "base_rate": 0.06430767445907536,
+       "methods": {
+        "baseline": {
+         "precision": 0.64,
+         "tagged": 64,
+         "unknown": 0
+        },
+        "logistic": {
+         "precision": 0.46,
+         "tagged": 46,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.88,
+         "tagged": 88,
+         "unknown": 0
+        }
+       }
+      },
+      {
+       "day": 20775,
+       "k": 100,
+       "eligible": 85977,
+       "tagged": 53,
+       "unknown": 0,
+       "precision": 0.53,
+       "base_rate": 0.0609814363791034,
+       "methods": {
+        "baseline": {
+         "precision": 0.53,
+         "tagged": 53,
+         "unknown": 0
+        },
+        "logistic": {
+         "precision": 0.46,
+         "tagged": 46,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.78,
+         "tagged": 78,
+         "unknown": 0
+        }
+       }
+      }
+     ],
+     "summary": {
+      "baseline": {
+       "mean": 0.5565404040404041,
+       "ci": [
+        0.484040404040404,
+        0.628080808080808
+       ],
+       "diff": 0.0,
+       "diff_ci": [
+        0.0,
+        0.0
+       ],
+       "pr_auc": 0.20474379845101734,
+       "verdict": "no difference shown",
+       "robust": false
+      },
+      "logistic": {
+       "mean": 0.55,
+       "ci": [
+        0.46,
+        0.64
+       ],
+       "diff": -0.006540404040404027,
+       "diff_ci": [
+        -0.126540404040404,
+        0.125
+       ],
+       "pr_auc": 0.2922091980834242,
+       "verdict": "no difference shown",
+       "robust": false
+      },
+      "boosting": {
+       "mean": 0.78,
+       "ci": [
+        0.7,
+        0.855
+       ],
+       "diff": 0.22345959595959597,
+       "diff_ci": [
+        0.19037878787878793,
+        0.245
+       ],
+       "pr_auc": 0.33827277048329585,
+       "verdict": "above",
+       "robust": true
+      }
+     }
+    },
+    "ruwiki": {
+     "edits": 31835,
+     "days": [
+      {
+       "day": 20772,
+       "k": 100,
+       "eligible": 8033,
+       "tagged": 25,
+       "unknown": 0,
+       "precision": 0.25,
+       "base_rate": 0.02468513853904282,
+       "methods": {
+        "baseline": {
+         "precision": 0.25,
+         "tagged": 25,
+         "unknown": 0
+        },
+        "logistic": {
+         "precision": 0.4,
+         "tagged": 40,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.36,
+         "tagged": 36,
+         "unknown": 0
+        }
+       }
+      },
+      {
+       "day": 20773,
+       "k": 100,
+       "eligible": 7614,
+       "tagged": 16,
+       "unknown": 3,
+       "precision": 0.16494845360824742,
+       "base_rate": 0.027048528241845664,
+       "methods": {
+        "baseline": {
+         "precision": 0.16494845360824742,
+         "tagged": 16,
+         "unknown": 3
+        },
+        "logistic": {
+         "precision": 0.36363636363636365,
+         "tagged": 36,
+         "unknown": 1
+        },
+        "boosting": {
+         "precision": 0.3469387755102041,
+         "tagged": 34,
+         "unknown": 2
+        }
+       }
+      },
+      {
+       "day": 20774,
+       "k": 100,
+       "eligible": 8416,
+       "tagged": 26,
+       "unknown": 1,
+       "precision": 0.26262626262626265,
+       "base_rate": 0.023526587444484454,
+       "methods": {
+        "baseline": {
+         "precision": 0.26262626262626265,
+         "tagged": 26,
+         "unknown": 1
+        },
+        "logistic": {
+         "precision": 0.3434343434343434,
+         "tagged": 34,
+         "unknown": 1
+        },
+        "boosting": {
+         "precision": 0.40404040404040403,
+         "tagged": 40,
+         "unknown": 1
+        }
+       }
+      },
+      {
+       "day": 20775,
+       "k": 100,
+       "eligible": 7772,
+       "tagged": 25,
+       "unknown": 1,
+       "precision": 0.25252525252525254,
+       "base_rate": 0.033054611967598645,
+       "methods": {
+        "baseline": {
+         "precision": 0.25252525252525254,
+         "tagged": 25,
+         "unknown": 1
+        },
+        "logistic": {
+         "precision": 0.37373737373737376,
+         "tagged": 37,
+         "unknown": 1
+        },
+        "boosting": {
+         "precision": 0.32323232323232326,
+         "tagged": 32,
+         "unknown": 1
+        }
+       }
+      }
+     ],
+     "summary": {
+      "baseline": {
+       "mean": 0.23252499218994066,
+       "ci": [
+        0.1868426533374987,
+        0.259469696969697
+       ],
+       "diff": 0.0,
+       "diff_ci": [
+        0.0,
+        0.0
+       ],
+       "pr_auc": 0.14969142251751896,
+       "verdict": "no difference shown",
+       "robust": false
+      },
+      "logistic": {
+       "mean": 0.3702020202020202,
+       "ci": [
+        0.351010101010101,
+        0.3909090909090909
+       ],
+       "diff": 0.13767702801207957,
+       "diff_ci": [
+        0.09810606060606059,
+        0.1793189628241175
+       ],
+       "pr_auc": 0.28274404534386677,
+       "verdict": "above",
+       "robust": true
+      },
+      "boosting": {
+       "mean": 0.35855287569573285,
+       "ci": [
+        0.33242424242424246,
+        0.38976499690785404
+       ],
+       "diff": 0.1260278835057922,
+       "diff_ci": [
+        0.08838383838383838,
+        0.1639927414264675
+       ],
+       "pr_auc": 0.266376602944706,
+       "verdict": "above",
+       "robust": true
+      }
+     }
+    }
+   }
+  }
+ }
+}

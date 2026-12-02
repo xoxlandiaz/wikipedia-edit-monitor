@@ -7,7 +7,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import bundle, collecting, config, history, live_db, login, scoring
+from . import bundle, collecting, config, history, live_db, login, scoring, supervised_results
 
 log = logging.getLogger(__name__)
 RETRY_BIND_S = 30
@@ -38,7 +38,8 @@ def serve(args, models, key=None):
     live_db.open_live(args.db).close()
     network, web = access(args)
     context = web.pop("context", None)
-    app = create_app(models, args.db, state, past=history.load_or_none(), **web)
+    app = create_app(models, args.db, state, past=history.load_or_none(),
+                     supervised=supervised_results.load(), **web)
     scheme = "https" if context else "http"
 
     def listen(host):
@@ -157,6 +158,7 @@ def main(argv=None):
         "score": "score the edits that have no score yet", "serve": "web page and scorer, without the collector",
         "run": "collector, scorer and web page together", "build-models": "make the model bundle from data/analysis",
         "build-supervised": "make the file of the frozen supervised models from data/analysis",
+        "build-supervised-results": "make the file of the supervised test results for the results page",
         "build-history": "make the file of historical days from data/analysis and the assessed database (read-only)",
         "set-password": "set the account that the page asks for (needed for a network address)"}
     for name, text in commands.items():
@@ -165,6 +167,10 @@ def main(argv=None):
             s.add_argument("--analysis", type=Path, default=config.ROOT / "data" / "analysis")
             s.add_argument("--target", type=Path,
                            default=config.BUNDLE if name == "build-models" else config.SUPERVISED_BUNDLE)
+            continue
+        if name == "build-supervised-results":
+            s.add_argument("--analysis", type=Path, default=config.ROOT / "data" / "analysis")
+            s.add_argument("--target", type=Path, default=supervised_results.FILE)
             continue
         if name == "set-password":
             continue
@@ -201,6 +207,9 @@ def main(argv=None):
         if args.cmd == "build-supervised":
             print(bundle.build_supervised(args.analysis, args.target))
             return 0
+        if args.cmd == "build-supervised-results":
+            print(supervised_results.build(args.analysis, args.target))
+            return 0
         if args.cmd == "build-history":
             print(history.build(history.open_assessed(args.db), args.analysis, args.target))
             return 0
@@ -224,7 +233,8 @@ def main(argv=None):
             ended = serve(args, models, key)
             if ended is not None:
                 sys.exit(f"the collector ended by itself ({ended}; see the log above); everything was stopped")
-    except (live_db.LiveDbError, bundle.BundleError, history.HistoryError, login.LoginError) as exc:
+    except (live_db.LiveDbError, bundle.BundleError, history.HistoryError, login.LoginError,
+            supervised_results.ResultsError) as exc:
         sys.exit(str(exc))
     except KeyboardInterrupt:
         sys.exit("interrupted")
