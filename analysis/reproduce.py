@@ -277,10 +277,19 @@ def data_rows(text):
     return rows
 
 
+# Figures in docs/figures that the reproduction does not draw: issue #25, from the supervised tests, which ran once
+# after the reproduced results (python -m analysis.supervised_figure)
+NOT_REPRODUCED = ("supervised_daily.png",)
+
+
+def docs_figures(docs=DOCS):
+    return [p for p in sorted((docs / "figures").glob("*.png")) if p.name not in NOT_REPRODUCED]
+
+
 def check_expected(out, docs=DOCS):
     """Expected outputs that the reproduction lacks."""
     names = list(RECORDS) + list(PAGES) + list(APP_FILES)
-    names += [f"figures/{p.name}" for p in sorted((docs / "figures").glob("*.png"))]
+    names += [f"figures/{p.name}" for p in docs_figures(docs)]
     return [name for name in names if not (out / name).exists()]
 
 
@@ -310,11 +319,17 @@ def differences(a, b, path="", tol=1e-9, record=""):
     return [] if a == b else [f"{path}: {a!r} against {b!r}"]
 
 
+# Records in data/analysis that the reproduction does not make: issue #25, the supervised models and their tests,
+# made once after the reproduced results (analysis.supervised)
+NOT_REPRODUCED_RECORDS = "supervised"
+
+
 def check_reference(out, reference):
     """Record name -> differing paths, for every analysis record in either folder (the application files are
-    compared with the committed ones by `check_app`)."""
+    compared with the committed ones by `check_app`; the supervised records are not reproduced)."""
     found = {}
     names = {p.name for p in out.glob("*.json")} | {p.name for p in reference.glob("*.json")}
+    names = {n for n in names if not n.startswith(NOT_REPRODUCED_RECORDS)}
     for name in sorted(names - {n for n in APP_FILES if n.endswith(".json")}):
         made, ref = out / name, reference / name
         if not made.exists() or not ref.exists():
@@ -347,7 +362,7 @@ def check_app(out):
 
 def check_figures(out, docs=DOCS):
     found = {}
-    for p in sorted((docs / "figures").glob("*.png")):
+    for p in docs_figures(docs):
         made = out / "figures" / p.name
         found[p.name] = "not reproduced" if not made.exists() else (
             "same bytes" if sha256(made) == sha256(p) else "other bytes")

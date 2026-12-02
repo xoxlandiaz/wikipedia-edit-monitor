@@ -170,6 +170,7 @@ def test_reference_comparison_covers_records_in_either_folder(tmp_path):
     (out / "b.json").write_text('{"v": 1}')
     (ref / "c.json").write_text('{"v": 1}')
     (out / "history.json").write_text("{}")                     # application files are checked elsewhere
+    (ref / "supervised_past.json").write_text('{"v": 1}')      # made once after the reproduction, not reproduced
     assert reproduce.check_reference(out, ref) == {"a.json": ["/v: 1 against 2"], "b.json": ["only in the reproduction"],
                                                    "c.json": ["only in the reference"]}
 
@@ -177,7 +178,11 @@ def test_reference_comparison_covers_records_in_either_folder(tmp_path):
 def test_missing_outputs_are_failures(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
-    figures = len(list((ROOT / "docs/figures").glob("*.png")))
+    figures = len(reproduce.docs_figures())
+    # every figure in docs/figures is reproduced except the named ones, which are not drawn by the reproduction
+    from analysis import figures as report_figures
+    drawn = {p.name for p in (ROOT / "docs/figures").glob("*.png")}
+    assert drawn - set(reproduce.NOT_REPRODUCED) == set(report_figures.FIGURES)
     assert len(reproduce.check_expected(out)) == len(reproduce.RECORDS) + len(reproduce.PAGES) + len(reproduce.APP_FILES) + figures
     _, ok = reproduce.report(out)
     assert not ok
