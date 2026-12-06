@@ -119,7 +119,8 @@ To work with the collected data directly, without the full reproduction: `python
 - `snapshot/`: the collected, pseudonymised database as compressed parts, with a restore script. See `snapshot/README.md`.
 - `analysis/`: features and Q1–Q3, with SQL queries in `analysis/queries/`. See `analysis/README.md`.
 - `app/`: the live application and the model check on historical days. See `app/README.md`.
-- `docs/`: the approved plan and approval, protocols, results, the checkpoint register and the figures.
+- `docs/`: the approved plan and approval, protocols, results, the checkpoint register and the figures. The dated AI use
+  record is `docs/ai_use_log.md`; the move of the collector to a server is recorded in `docs/server_move_decision.md`.
 - `deploy/`: the server set-up (systemd units, scripts and guides).
 - `scripts/`: read-only check scripts used during the collection.
 - `docs/pilot_sizing*.py`: the feasibility pilot (2026-10-14). It is not part of the assessed dataset.
