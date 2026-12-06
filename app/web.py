@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException, SecurityError
 
-from . import charts, config, history, live_charts, live_db, login, queries, scoring
+from . import charts, config, history, live_charts, live_db, login, queries, scoring, supervised_results
 from .signs import SIGNS, signs
 
 
@@ -34,7 +34,7 @@ def diff_url(row):
     return f"https://{row['wiki'][:2]}.wikipedia.org/w/index.php?diff={int(row['rev_id'])}{old}"
 
 
-def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.time, past=None,
+def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.time, past=None, supervised=None,
                guard=None, hosts=(), secure=False):
     """`guard` (a login.Guard) makes every page except the sign-in need the account; `hosts` are the network
     addresses the page also answers to; `secure` marks the session cookie for HTTPS only."""
@@ -239,7 +239,9 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
             "results.html", past=past, wiki=wiki, method=method, day=day, day_text=charts.iso(day), now=now,
             own=now["methods"][method], rows=past.top(wiki, day, method), iso=charts.iso,
             day_name=charts.day_name(day, year=True), c=charts.lines(past, wiki, config.METHODS),
-            sign_texts=[text for text, _ in SIGNS], timeline=charts.timeline(past))
+            sign_texts=[text for text, _ in SIGNS], timeline=charts.timeline(past), sup=supervised,
+            sc=supervised and charts.lines(supervised, wiki, supervised_results.METHODS),
+            sup_methods=supervised_results.METHODS)
 
     @app.get("/api/history")
     def api_history():

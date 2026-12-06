@@ -91,3 +91,88 @@ def test_build_supervised_refuses_a_models_file_of_another_freeze(tmp_path):
     with pytest.raises(bundle.BundleError, match="does not belong"):
         bundle.build_supervised(tmp_path, tmp_path / "out.joblib")
     assert not (tmp_path / "out.joblib").exists()
+
+
+# The results file of the two supervised tests (results page and report figure)
+
+def fake_result(first_day, sha="abc"):
+    def method(p):
+        days = [{"day": first_day + i, "k": 100, "eligible": 4000, "tagged": int(100 * p) + i, "unknown": i % 2,
+                 "precision": p + i / 100, "base_rate": 0.03, "low": 0, "high": 1} for i in range(4)]
+        precision = {"mean": p, "ci": [p - 0.05, p + 0.05], "diff": p - 0.3, "diff_ci": [p - 0.35, p - 0.25]}
+        return {"days": days, "precision": precision, "pr_auc": p / 2, "verdict": "above" if p > 0.3 else "no difference shown",
+                "robust_to_unknown": True}
+    test = {"baseline": method(0.3), "iforest": method(0.2), "lof": method(0.2), "logistic": method(0.31), "boosting": method(0.5)}
+    return {"evaluated_at": "2026-12-09T09:00:00+00:00", "models_file_sha256": sha,
+            "wikis": {w: {"edits": 16000, "test": test} for w in config.WIKIS}}
+
+
+@pytest.fixture
+def analysis_out(tmp_path):
+    from analysis import supervised
+    out = tmp_path / "analysis"
+    out.mkdir()
+    (out / supervised.RECORD).write_text(json.dumps({"frozen_at": "2026-12-01T06:53:42+00:00", "models_file_sha256": "abc"}))
+    (out / supervised.PAST["result"]).write_text(json.dumps(fake_result(20772)))
+    return out
+
+
+def test_results_file_holds_the_past_days_and_adds_the_live_days_once_they_are_read(analysis_out, tmp_path):
+    from analysis import supervised
+    from app import supervised_results as sr
+    target = tmp_path / "supervised.json"
+    first = sr.load(sr.build(analysis_out, target))
+    assert first.periods == ["past"] and first.days == [20772, 20773, 20774, 20775]
+    assert first.summary("past", "ruwiki")["boosting"]["verdict"] == "above"
+    assert "edits" not in json.loads(target.read_text())["periods"]["past"]["wikis"]["enwiki"]["days"][0]
+    (analysis_out / supervised.LIVE["result"]).write_text(json.dumps(fake_result(20790)))
+    both = sr.load(sr.build(analysis_out, target))
+    assert both.periods == ["past", "live"] and len(both.days) == 8 and both.period[20790] == "live"
+    assert both.by["enwiki", 20791]["methods"]["boosting"]["precision"] == pytest.approx(0.51)
+
+
+def test_results_file_refuses_results_of_other_models(analysis_out, tmp_path):
+    from analysis import supervised
+    from app import supervised_results as sr
+    (analysis_out / supervised.LIVE["result"]).write_text(json.dumps(fake_result(20790, sha="other")))
+    with pytest.raises(sr.ResultsError, match="other models"):
+        sr.build(analysis_out, tmp_path / "s.json")
+    (analysis_out / supervised.PAST["result"]).unlink()
+    with pytest.raises(sr.ResultsError, match="missing"):
+        sr.build(analysis_out, tmp_path / "s.json")
+
+
+def test_results_page_shows_the_supervised_part_and_says_whether_the_live_test_is_read(analysis_out, tmp_path, live,
+                                                                                         models):
+    from analysis import supervised
+    from app import history
+    from app import supervised_results as sr
+    past = history.load()
+    target = tmp_path / "s.json"
+    page = web.create_app(models, live.path, past=past, supervised=sr.load(sr.build(analysis_out, target))).test_client()
+    text = page.get("/results?wiki=ruwiki").get_data(as_text=True)
+    assert "Models trained on the outcome" in text and "has not been read yet" in text and "Live test, 3-6 Dec" not in text
+    (analysis_out / supervised.LIVE["result"]).write_text(json.dumps(fake_result(20790)))
+    page = web.create_app(models, live.path, past=past, supervised=sr.load(sr.build(analysis_out, target))).test_client()
+    text = page.get("/results").get_data(as_text=True)
+    assert "has not been read yet" not in text and "Live test, 3-6 Dec" in text and text.count('class="f-boosting"') == 8
+    without = web.create_app(models, live.path, past=past).test_client().get("/results").get_data(as_text=True)
+    assert "Models trained on the outcome" not in without
+
+
+def test_a_damaged_results_file_switches_the_part_off(tmp_path):
+    from app import supervised_results as sr
+    bad = tmp_path / "s.json"
+    bad.write_text('{"periods": {"live": {}}}')
+    assert sr.load(bad) is None and sr.load(tmp_path / "none.json") is None
+
+
+def test_shipped_results_file_loads_and_the_figure_draws_both_parts(analysis_out, tmp_path):
+    from analysis import supervised, supervised_figure
+    from app import supervised_results as sr
+    shipped = sr.load()
+    assert shipped is not None and "past" in shipped.periods
+    (analysis_out / supervised.LIVE["result"]).write_text(json.dumps(fake_result(20790)))
+    raw = json.loads(sr.build(analysis_out, tmp_path / "s.json").read_text())
+    fig = supervised_figure.figure(raw)
+    assert [len(ax.get_xticks()) for ax in fig.axes] == [8, 8]

@@ -62,3 +62,6 @@ Reading (secondary only):
   few unknown edits (Isolation Forest's held 11-20 per day).
 * Four days give coarse intervals that are too narrow (Q2 test results). Whether this holds on new edits is the
   question of the main test.
+
+Figure: `docs/figures/supervised_daily.png` (daily shares of both wikis; the live days are added after the main test).
+The application shows the same numbers on `/results` ("Models trained on the outcome").

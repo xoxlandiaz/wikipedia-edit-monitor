@@ -40,6 +40,7 @@ git-ignored; the database cannot be continued without its key). No account, key 
 | `python -m app serve` | page and scorer without the collector |
 | `python -m app build-models` | make `app/model_files/live_models.joblib` from `data/analysis` |
 | `python -m app build-supervised` | make `app/model_files/supervised_models.joblib` from the frozen supervised models in `data/analysis` |
+| `python -m app build-supervised-results` | make `app/history_files/supervised.json` (daily numbers of the supervised tests) from `data/analysis` |
 | `python -m app set-password` | set the one account that the page asks for (password stored as a hash in `data/live/login.json`) |
 | `python -m app build-history` | make `app/history_files/history.json` from `data/analysis` and the assessed database (read-only, hash checked) |
 
@@ -65,6 +66,13 @@ offers them as two more orders. Without the file it runs with the Q2 methods onl
 - The default order of the queue stays the threshold baseline.
 - The supervised main test (live days 3-6 December 2026) replays its scores on a copy of the database with the frozen
   code, so the scores stored here are not its evidence; it reports their agreement per model version.
+- `/results` has a part "Models trained on the outcome" with the daily shares and the summaries of the supervised
+  tests, from `app/history_files/supervised.json` (counts and shares only, no edit): 15-18 November, marked as a second
+  use, and the live days 3-6 December once read. Until then the page says the live test is not read yet. Without the
+  file, or with a damaged one, the part is left out and the rest of the page works. The same file draws
+  `docs/figures/supervised_daily.png` (`python -m analysis.supervised_figure`, on the Mac; not part of `make reproduce`).
+- After the live test: `python -m app build-supervised-results`, `python -m analysis.supervised_figure`, commit both
+  files, then deploy as in `deploy/APP_MIGRATION.md`.
 
 ## Test specification
 
