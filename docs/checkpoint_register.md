@@ -48,7 +48,7 @@ whether data are missing* by *health and outage checks and by label checks that 
 | Result (2026-11-26) | accepted: 23 tests passed, live run stored 109 edits |
 | Collected by 6 Nov 16:41 | 1,814,531 English and 217,771 Russian edits; 290 events quarantined |
 | Defect and correction | on 6 Nov the server's DNS was down; 10,950 labels were lost as `request_failed`. Cause and fix: PR #2. The lost labels cannot be recovered |
-| Limitations | the collector moved from a PC to a server; written approval of the move is not recorded here; no linked issue |
+| Limitations | the collector moved from a PC to a server on 4 Nov; the Module Leader was told orally and no written approval exists (decision record: `docs/server_move_decision.md`, issue #26) |
 
 ## Checkpoint 3: analysis and decision support
 
@@ -95,6 +95,6 @@ The hash of `366a381` (freeze and test only) was the earlier candidate for this 
 * Confirm the four deadlines and, for each checkpoint, the hash entered in the submitted form.
 * Linked issues or decision records with acceptance criteria: none exist (0 issues). None is created afterwards.
 * AI assistance: commits `ad281d0`, `d8b0a82`, `f5a3b7e`, `12c8d0a` and `03ada8b` carry the author name "Claude"; later
-  commits carry a `Co-Authored-By` line. A dated record of what was asked, changed and checked is kept by the student
-  and is not part of this register.
+  commits carry a `Co-Authored-By` line. The dated record of what was asked, changed and checked is
+  `docs/ai_use_log.md` (issue #23).
 * Checkpoint tags: none exist.
