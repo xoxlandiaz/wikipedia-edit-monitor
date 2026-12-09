@@ -249,8 +249,19 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
     def model_check():
         """Recent closed days of the running database, ranked by every method's stored receipt-time scores."""
         wiki = choice(request.args.get("wiki", config.WIKIS[0]), config.WIKIS, "wiki")
-        return render_template("check.html", wiki=wiki, r=check.build(conn(), wiki, clock()),
-                               day_name=lambda d: charts.day_name(d, year=True))
+        method = choice(request.args.get("method", bundle.methods[-1]), bundle.methods, "method")
+        r = check.build(conn(), wiki, clock())
+        page = dict(wiki=wiki, method=method, r=r, iso=charts.iso, day_name=lambda d: charts.day_name(d, year=True))
+        if not r["days"]:
+            return render_template("check.html", **page)
+        days = {charts.iso(d["day"]): d for d in r["days"]}
+        now = days[choice(request.args.get("day", charts.iso(r["days"][0]["day"])), days, "day")]
+        own = now["methods"].get(method)
+        return render_template(
+            "check.html", **page, now=now, own=own,
+            rows=supervised_check.rows(conn(), wiki, own["top"], now["methods"].get("baseline", {}).get("top", ()))
+            if own else [],
+            c=charts.lines(supervised_check.Series(wiki, r["days"], r["methods"]), wiki, r["methods"]))
 
     @app.get("/api/history")
     def api_history():
