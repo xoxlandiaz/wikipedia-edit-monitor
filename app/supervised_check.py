@@ -21,7 +21,8 @@ from . import config
 from .queries import BOT
 
 DAYS = 14                                     # closed days shown, the latest first
-FORMAT = 1                                    # of the file of kept days; another value: computed again
+FORMAT = 2                                    # of the file of kept days; another value: computed again
+LATE_S = 3600                                 # a score stored later than this after receipt is marked as added later
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ log = logging.getLogger(__name__)
 # (RANK), so that the tie key can decide among equal scores as in the evaluation.
 DAY_ROWS = f"""
 WITH x AS (
-  SELECT s.rev_id, s.model_version, s.score, l.state
+  SELECT s.rev_id, s.model_version, s.score, l.state, s.scored_at - e.received_ts > {LATE_S} AS late
   FROM edits e JOIN edit_scores s ON s.wiki = e.wiki AND s.rev_id = e.rev_id
   JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
   LEFT JOIN edit_labels l ON l.wiki = e.wiki AND l.rev_id = e.rev_id
@@ -37,9 +38,9 @@ WITH x AS (
 r AS (SELECT rev_id, model_version, score, state,
              RANK() OVER (PARTITION BY model_version ORDER BY score DESC) AS place FROM x)
 SELECT 'n', model_version, COUNT(*), COALESCE(SUM(state = 'tag_observed'), 0),
-       COALESCE(SUM(state = 'tag_not_observed'), 0), SUM(state IS NULL) FROM x GROUP BY model_version
+       COALESCE(SUM(state = 'tag_not_observed'), 0), SUM(state IS NULL), SUM(late) FROM x GROUP BY model_version
 UNION ALL
-SELECT 't', model_version, rev_id, score, state, NULL FROM r WHERE place <= ?
+SELECT 't', model_version, rev_id, score, state, NULL, NULL FROM r WHERE place <= ?
 """
 
 
@@ -62,9 +63,9 @@ def day(conn, wiki, d, versions):
     while an edit of the day has no outcome row yet (a slow label queue): such a day is not kept."""
     lo, hi = d * acfg.DAY_S, (d + 1) * acfg.DAY_S
     counts, cand = {}, {}
-    for kind, version, a, b, c, waiting in conn.execute(DAY_ROWS, (wiki, lo, hi, ranking.MAX_BUDGET)):
+    for kind, version, a, b, c, waiting, late in conn.execute(DAY_ROWS, (wiki, lo, hi, ranking.MAX_BUDGET)):
         if kind == "n":
-            counts[version] = (None, version, a, b, c, waiting)
+            counts[version] = (None, version, a, b, c, waiting, late)
         else:
             cand.setdefault(version, []).append((a, b, c))
     out = {"day": d, "methods": {}, "complete": not any(r[5] for r in counts.values())}
@@ -79,7 +80,8 @@ def day(conn, wiki, d, versions):
         tagged = sum(s == "tag_observed" for *_, s in chosen)
         known = sum(s in ("tag_observed", "tag_not_observed") for *_, s in chosen)
         out["methods"][method] = {"k": k, "tagged": tagged, "unknown": k - known,
-                                  "precision": tagged / known if known else None, "top": chosen}
+                                  "precision": tagged / known if known else None, "top": chosen,
+                                  "late": counts[version][6]}
     rule = {r[0] for r in out["methods"].get("baseline", {}).get("top", [])}
     for own in out["methods"].values():
         own["with_rule"] = sum(r[0] in rule for r in own["top"])
