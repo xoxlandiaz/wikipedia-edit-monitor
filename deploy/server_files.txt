@@ -14,6 +14,7 @@ app/login.py
 app/queries.py
 app/scoring.py
 app/signs.py
+app/supervised_check.py
 app/supervised_results.py
 app/web.py
 app/templates

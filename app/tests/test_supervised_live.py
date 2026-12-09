@@ -159,6 +159,8 @@ def test_results_page_shows_the_supervised_part_and_says_whether_the_live_test_i
     assert "has not been read yet" not in text and "Live test, 3-6 Dec" in text and text.count('class="f-boosting"') == 8
     without = web.create_app(models, live.path, past=past).test_client().get("/results").get_data(as_text=True)
     assert "Models trained on the outcome" not in without
+    for m in ("iforest", "lof"):                       # shown for comparison on the same eight days
+        assert text.count(f'class="f-{m}"') == without.count(f'class="f-{m}"') + 8
 
 
 def test_a_damaged_results_file_switches_the_part_off(tmp_path):

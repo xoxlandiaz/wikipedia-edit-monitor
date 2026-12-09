@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% import "parts.html" as ui %}
+{% block title %}Supervised check{% endblock %}
+{% block body %}
+<div><h1>How do the models rank the newest edits?</h1>
+<p class="lead">Every edit this application receives is scored at once by each method, the models trained on the outcome included. Two days after a day ends, its outcomes are final: here is what each method's 100 highest scores of that day held.</p></div>
+<p class="note">A running check, not a test: these days are looked at as they close and were not fixed in advance, so no interval or verdict is given. The frozen test of the supervised models is on the <a href="{{ url_for('results') }}">model check</a> page. A day is a UTC day of the edit time; bot edits are left out; k is 5 % of the day's scored edits, at most 100; an edit whose outcome is unknown keeps its place and counts in neither direction.</p>
+<nav class="controls" aria-label="Choose what to show"><div class="group"><span>Wiki</span><div class="seg">{% for w in wikis %}<a href="{{ url_for('model_check', wiki=w) }}"{{ ' aria-current=true'|safe if w == wiki }}>{{ {'enwiki': 'English', 'ruwiki': 'Russian'}[w] }}</a>{% endfor %}</div></div></nav>
+{% set ms = r.methods %}
+{% if 'logistic' not in ms %}<p class="warn">This application runs without the file of the supervised models, so only the Q2 methods are shown.</p>{% endif %}
+{% if not r.days %}<p class="warn">No day has final outcomes yet. A day is shown 54 hours after it ends: {{ day_name(r.waiting_from) }} on {{ day_name(r.waiting_from + 3) }} at 06:00 UTC.</p>{% else %}
+<section class="card" aria-labelledby="sum"><h2 id="sum">Over the {{ r.days|length }} days shown</h2>
+<div class="wrap"><table><thead><tr><th>Method</th><th class="n">Mean daily share tagged</th><th class="n">Minus the rule</th><th class="n">Days</th></tr></thead><tbody>
+{% for m in ms %}{% set s = r.summary[m] %}<tr><td>{{ names[m] }}</td><td class="n">{% if s.mean is none %}-{% else %}{{ '%.1f'|format(100 * s.mean) }} %{% endif %}</td><td class="n">{% if s.minus_baseline is none %}-{% else %}{{ '%+.1f'|format(100 * s.minus_baseline) }} points{% endif %}</td><td class="n">{{ s.days }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="note">Means of the daily shares over the days with a known outcome in the top k; the difference uses only the days where both are defined. Edits received before a method was added to this application have no score of it: "-".</p></section>
+<section class="card" aria-labelledby="days"><h2 id="days">Day by day</h2>
+<div class="wrap"><table><thead><tr><th>Day (UTC)</th><th class="n">Scored edits</th>{% for m in ms %}<th class="n">{{ names[m] }}</th>{% endfor %}<th class="n">Tagged among all known</th></tr></thead><tbody>
+{% for d in r.days %}<tr><td class="nowrap">{{ day_name(d.day) }}{% if r.partial_before is not none and d.day <= r.partial_before %} <small class="note">collection began during the day</small>{% endif %}</td><td class="n">{{ '{:,}'.format(d.eligible) }}</td>{% for m in ms %}{% set x = d.methods.get(m) %}<td class="n">{% if x is none %}-{% elif x.precision is none %}no known outcome{% else %}{{ x.tagged }} of {{ x.k - x.unknown }} <small class="note">({{ '%.0f'|format(100 * x.precision) }} %)</small>{% endif %}{% if x and x.unknown %} <small class="note">{{ x.unknown }} unknown</small>{% endif %}</td>{% endfor %}<td class="n">{% if d.base_rate is none %}-{% else %}{{ '%.1f'|format(100 * d.base_rate) }} %{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="note">"23 of 98" means 23 of the 98 edits with a known outcome in the day's top k were tagged as reverted. Days still inside their outcome window are not shown.</p></section>
+{% endif %}
+{% endblock %}

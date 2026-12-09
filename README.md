@@ -65,6 +65,8 @@ Open <http://127.0.0.1:8765>. On the first start the application creates its own
 - `/edit/<wiki>/<rev_id>`: one edit with its warning signs and the judgement form.
 - `/monitor`: the collection monitor.
 - `/results`: how the frozen models ranked historical days. It needs no live data.
+- `/check`: the supervised check: how each method's stored scores ranked the recent days whose outcomes are final.
+  A running check, not a test; the first day appears about 2.5 days after collection starts.
 
 Details, test specification and limitations: `app/README.md`.
 

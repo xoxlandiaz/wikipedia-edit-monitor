@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException, SecurityError
 
-from . import charts, config, history, live_charts, live_db, login, queries, scoring, supervised_results
+from . import charts, config, history, live_charts, live_db, login, queries, scoring, supervised_check, supervised_results
 from .signs import SIGNS, signs
 
 
@@ -242,6 +242,15 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
             sign_texts=[text for text, _ in SIGNS], timeline=charts.timeline(past), sup=supervised,
             sc=supervised and charts.lines(supervised, wiki, supervised_results.METHODS),
             sup_methods=supervised_results.METHODS)
+
+    check = supervised_check.Check(bundle)
+
+    @app.get("/check")
+    def model_check():
+        """Recent closed days of the running database, ranked by every method's stored receipt-time scores."""
+        wiki = choice(request.args.get("wiki", config.WIKIS[0]), config.WIKIS, "wiki")
+        return render_template("check.html", wiki=wiki, r=check.build(conn(), wiki, clock()),
+                               day_name=lambda d: charts.day_name(d, year=True))
 
     @app.get("/api/history")
     def api_history():
