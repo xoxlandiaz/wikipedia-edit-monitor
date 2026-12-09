@@ -1,5 +1,5 @@
 {
- "built_at": "2026-12-02T17:26:40.629529+00:00",
+ "built_at": "2026-12-09T18:05:11.769051+00:00",
  "frozen_at": "2026-12-01T06:53:42.210858+00:00",
  "models_file_sha256": "e4c9cefe6a5b2f8cb66c528a482986e9d5d54cd835eaa97039ef297f459ba18c",
  "periods": {
@@ -128,7 +128,9 @@
        ],
        "pr_auc": 0.20474379845101734,
        "verdict": "no difference shown",
-       "robust": false
+       "robust": false,
+       "low": 0.5549999999999999,
+       "high": 0.5575000000000001
       },
       "logistic": {
        "mean": 0.55,
@@ -143,7 +145,9 @@
        ],
        "pr_auc": 0.2922091980834242,
        "verdict": "no difference shown",
-       "robust": false
+       "robust": false,
+       "low": 0.55,
+       "high": 0.55
       },
       "boosting": {
        "mean": 0.78,
@@ -158,7 +162,9 @@
        ],
        "pr_auc": 0.33827277048329585,
        "verdict": "above",
-       "robust": true
+       "robust": true,
+       "low": 0.78,
+       "high": 0.78
       }
      }
     },
@@ -284,7 +290,9 @@
        ],
        "pr_auc": 0.14969142251751896,
        "verdict": "no difference shown",
-       "robust": false
+       "robust": false,
+       "low": 0.23,
+       "high": 0.2425
       },
       "logistic": {
        "mean": 0.3702020202020202,
@@ -299,7 +307,9 @@
        ],
        "pr_auc": 0.28274404534386677,
        "verdict": "above",
-       "robust": true
+       "robust": true,
+       "low": 0.36750000000000005,
+       "high": 0.375
       },
       "boosting": {
        "mean": 0.35855287569573285,
@@ -314,7 +324,338 @@
        ],
        "pr_auc": 0.266376602944706,
        "verdict": "above",
-       "robust": true
+       "robust": true,
+       "low": 0.35500000000000004,
+       "high": 0.365
+      }
+     }
+    }
+   }
+  },
+  "live": {
+   "evaluated_at": "2026-12-09T17:52:44.969528+00:00",
+   "wikis": {
+    "enwiki": {
+     "edits": 342620,
+     "days": [
+      {
+       "day": 20790,
+       "k": 100,
+       "eligible": 84199,
+       "tagged": 56,
+       "unknown": 0,
+       "precision": 0.56,
+       "base_rate": 0.06586698082896005,
+       "methods": {
+        "baseline": {
+         "precision": 0.56,
+         "tagged": 56,
+         "unknown": 0
+        },
+        "logistic": {
+         "precision": 0.66,
+         "tagged": 66,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.85,
+         "tagged": 85,
+         "unknown": 0
+        }
+       }
+      },
+      {
+       "day": 20791,
+       "k": 100,
+       "eligible": 85119,
+       "tagged": 45,
+       "unknown": 1,
+       "precision": 0.45454545454545453,
+       "base_rate": 0.05556013034220711,
+       "methods": {
+        "baseline": {
+         "precision": 0.45454545454545453,
+         "tagged": 45,
+         "unknown": 1
+        },
+        "logistic": {
+         "precision": 0.31,
+         "tagged": 31,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.77,
+         "tagged": 77,
+         "unknown": 0
+        }
+       }
+      },
+      {
+       "day": 20792,
+       "k": 100,
+       "eligible": 81970,
+       "tagged": 26,
+       "unknown": 48,
+       "precision": 0.5,
+       "base_rate": 0.06162107493739164,
+       "methods": {
+        "baseline": {
+         "precision": 0.5,
+         "tagged": 26,
+         "unknown": 48
+        },
+        "logistic": {
+         "precision": 0.6410256410256411,
+         "tagged": 25,
+         "unknown": 61
+        },
+        "boosting": {
+         "precision": 0.8,
+         "tagged": 36,
+         "unknown": 55
+        }
+       }
+      },
+      {
+       "day": 20793,
+       "k": 100,
+       "eligible": 91332,
+       "tagged": 0,
+       "unknown": 100,
+       "precision": null,
+       "base_rate": null,
+       "methods": {
+        "baseline": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        },
+        "logistic": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        },
+        "boosting": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        }
+       }
+      }
+     ],
+     "summary": {
+      "baseline": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.2085531729126992,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.3175,
+       "high": 0.69
+      },
+      "logistic": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.289920813388213,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.305,
+       "high": 0.7075
+      },
+      "boosting": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.3239562379217513,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.495,
+       "high": 0.8825000000000001
+      }
+     }
+    },
+    "ruwiki": {
+     "edits": 33317,
+     "days": [
+      {
+       "day": 20790,
+       "k": 100,
+       "eligible": 7974,
+       "tagged": 39,
+       "unknown": 1,
+       "precision": 0.3939393939393939,
+       "base_rate": 0.03299363057324841,
+       "methods": {
+        "baseline": {
+         "precision": 0.3939393939393939,
+         "tagged": 39,
+         "unknown": 1
+        },
+        "logistic": {
+         "precision": 0.44,
+         "tagged": 44,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.29591836734693877,
+         "tagged": 29,
+         "unknown": 2
+        }
+       }
+      },
+      {
+       "day": 20791,
+       "k": 100,
+       "eligible": 8166,
+       "tagged": 23,
+       "unknown": 3,
+       "precision": 0.23711340206185566,
+       "base_rate": 0.02702367670757407,
+       "methods": {
+        "baseline": {
+         "precision": 0.23711340206185566,
+         "tagged": 23,
+         "unknown": 3
+        },
+        "logistic": {
+         "precision": 0.34,
+         "tagged": 34,
+         "unknown": 0
+        },
+        "boosting": {
+         "precision": 0.40404040404040403,
+         "tagged": 40,
+         "unknown": 1
+        }
+       }
+      },
+      {
+       "day": 20792,
+       "k": 100,
+       "eligible": 8923,
+       "tagged": 10,
+       "unknown": 56,
+       "precision": 0.22727272727272727,
+       "base_rate": 0.026100420261004204,
+       "methods": {
+        "baseline": {
+         "precision": 0.22727272727272727,
+         "tagged": 10,
+         "unknown": 56
+        },
+        "logistic": {
+         "precision": 0.3,
+         "tagged": 15,
+         "unknown": 50
+        },
+        "boosting": {
+         "precision": 0.2708333333333333,
+         "tagged": 13,
+         "unknown": 52
+        }
+       }
+      },
+      {
+       "day": 20793,
+       "k": 100,
+       "eligible": 8254,
+       "tagged": 0,
+       "unknown": 100,
+       "precision": null,
+       "base_rate": null,
+       "methods": {
+        "baseline": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        },
+        "logistic": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        },
+        "boosting": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        }
+       }
+      }
+     ],
+     "summary": {
+      "baseline": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.164312426133858,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.18,
+       "high": 0.5800000000000001
+      },
+      "logistic": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.25918510161511876,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.2325,
+       "high": 0.6075
+      },
+      "boosting": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.2551652829277569,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.205,
+       "high": 0.5925
       }
      }
     }

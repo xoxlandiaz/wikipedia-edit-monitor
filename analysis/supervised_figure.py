@@ -21,7 +21,12 @@ TARGET = ROOT / "docs" / "figures" / "supervised_daily.png"
 METHODS = {"baseline": ("threshold baseline", figures.BLUE, "-", "o"),
            "logistic": ("logistic regression", "#8a5bd6", "--", "s"),
            "boosting": ("gradient boosting", "#d6407f", "-.", "D")}
-PERIODS = {"past": "15-18 Nov: second use of the Q2 test days", "live": "3-6 Dec: live test after the freeze"}
+PERIODS = {"past": "15-18 Nov:\nsecond use of Q2 test days", "live": "3-6 Dec:\nlive test after the freeze"}
+
+
+def percent(share):
+    """A share as a percentage; a day without any known outcome (None) is left as a gap."""
+    return float("nan") if share is None else 100 * share
 
 
 def figure(raw):
@@ -34,24 +39,27 @@ def figure(raw):
                 days = raw["periods"][p]["wikis"][wiki]["days"]
                 x = list(range(x0, x0 + len(days)))
                 for m, (label, colour, style, marker) in METHODS.items():
-                    ax.plot(x, [100 * d["methods"][m]["precision"] for d in days], color=colour, ls=style, lw=2,
+                    ax.plot(x, [percent(d["methods"][m]["precision"]) for d in days], color=colour, ls=style, lw=2,
                             marker=marker, ms=5, mec=figures.SURFACE, label=label if p == periods[0] else None)
-                ax.plot(x, [100 * d["base_rate"] for d in days], color=figures.NEUTRAL, lw=1.2, ls=":",
+                ax.plot(x, [percent(d["base_rate"]) for d in days], color=figures.NEUTRAL, lw=1.2, ls=":",
                         label="random choice" if p == periods[0] else None)
-                ax.text(x[0], -0.2, PERIODS[p], transform=ax.get_xaxis_transform(), fontsize=8, color=figures.MUTED)
+                ax.text((x[0] + x[-1]) / 2, -0.16, PERIODS[p], transform=ax.get_xaxis_transform(), fontsize=8,
+                        color=figures.MUTED, ha="center", va="top")
                 ticks += x
-                names += [datetime.fromtimestamp(d["day"] * 86400, timezone.utc).strftime("%d %b") for d in days]
+                names += [str(datetime.fromtimestamp(d["day"] * 86400, timezone.utc).day) for d in days]
                 if p != periods[-1]:
                     ax.axvline(x[-1] + 1, color=figures.GRID, lw=1)
                 x0 += len(days) + 1
             ax.set_xticks(ticks, names)
+            ax.set_xlim(-0.5, ticks[-1] + 0.5)    # a last day without a point keeps its room
             ax.set_title(figures.NAMES[wiki])
             ax.set_ylim(0, None)
             figures.grid(ax)
         axes[0].set_ylabel("tagged among the daily top k (%)")
         axes[1].legend(frameon=False, fontsize=8.5, loc="upper right")
-        missing = "" if "live" in periods else " The live test of 3-6 December is not read yet."
-        fig.text(0.0, -0.06, "Share of the day's top k = min(100, 5 % of eligible edits) with the revert tag observed at "
+        missing = ("\nNetwork outage of the server: on 5 December about half of each top k is unknown; on 6 December no outcome"
+                   " is known, so there is no point." if "live" in periods else " The live test of 3-6 December is not read yet.")
+        fig.text(0.0, -0.1, "Share of the day's top k = min(100, 5 % of eligible edits) with the revert tag observed at "
                  "48-54 h; unknown outcomes left out of the share." + missing, fontsize=8, color=figures.MUTED)
         fig.tight_layout()
     return fig
