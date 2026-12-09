@@ -116,3 +116,19 @@ def test_warming_up_keeps_both_wikis_and_a_failure_does_not_stop_the_application
     supervised_check.warm(check, lambda: live_db.open_live(live.path), lambda: FINAL)
     assert {k.split("|")[0] for k in check.kept} == {"enwiki"} and len(check.kept) == 1
     supervised_check.warm(check, lambda: 1 / 0, lambda: FINAL)                 # logged, not raised
+
+
+def test_scores_stored_long_after_receipt_are_marked_as_added_later(live, models):
+    filled(live, models)
+    version = models.version("enwiki", "iforest")
+    live.conn.execute("UPDATE edit_scores SET scored_at = (SELECT e.received_ts FROM edits e WHERE e.wiki = "
+                      "edit_scores.wiki AND e.rev_id = edit_scores.rev_id) + ?",
+                      (60,))                                                    # every score a minute after receipt
+    live.conn.execute("UPDATE edit_scores SET scored_at = scored_at + 7200 WHERE model_version = ? AND rev_id < 110",
+                      (version,))
+    live.conn.commit()
+    own = supervised_check.Check(models).build(live.conn, "enwiki", FINAL)["days"][0]["methods"]
+    assert own["iforest"]["late"] == 10 and own["baseline"]["late"] == 0
+    client = web.create_app(models, live.path, clock=lambda: FINAL + 60).test_client()
+    assert "10 of the 60 scores" in client.get(f"/check?method=iforest&day={charts.iso(DAY)}").text
+    assert "were added later" not in client.get(f"/check?method=baseline&day={charts.iso(DAY)}").text
