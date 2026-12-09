@@ -1,0 +1,75 @@
+"""Supervised check page: the same top k as the evaluation, unknown outcomes kept in place, bots left out, days shown
+only when their outcomes are final."""
+import random
+
+import pandas as pd
+
+from analysis import config as acfg
+from analysis import ranking
+from app import charts, supervised_check, web
+from wikimon.tests.conftest import START, make_event
+
+T = int(START + 50)
+DAY = int(T // acfg.DAY_S)
+FINAL = (DAY + 1) * acfg.DAY_S + acfg.LABEL_CLOSE_S          # the first moment the day's outcomes are all final
+
+
+def filled(live, models, n=60, seed=7):
+    """n human edits and one bot edit of one day, scored, with outcomes; baseline scores have many ties."""
+    live.stream(*[make_event(100 + i, ts=T + i) for i in range(n)], make_event(999, ts=T, bot=True))
+    live.score(models)
+    rnd = random.Random(seed)
+    for (rev_id, version) in live.conn.execute("SELECT rev_id, model_version FROM edit_scores").fetchall():
+        score = float(rnd.randint(0, 3)) if "baseline" in version else rnd.random()
+        live.conn.execute("UPDATE edit_scores SET score = ? WHERE rev_id = ? AND model_version = ?",
+                          (100.0 if rev_id == 999 else score, rev_id, version))
+    states = {100 + i: rnd.choice(["tag_observed", "tag_not_observed", "unknown"]) for i in range(n)}
+    states[999] = "tag_observed"
+    live.conn.executemany("INSERT INTO edit_labels VALUES ('enwiki', ?, ?, NULL, ?, ?, 1)",
+                          [(r, s, T + 172900, None if s == "unknown" else 172840) for r, s in states.items()])
+    live.conn.commit()
+    return states
+
+
+def test_a_day_matches_the_evaluation_and_keeps_unknown_outcomes_in_place(live, models):
+    states = filled(live, models)
+    got = supervised_check.Check(models).build(live.conn, "enwiki", FINAL)
+    assert [d["day"] for d in got["days"]] == [DAY]
+    day = got["days"][0]
+    assert day["eligible"] == 60                                          # the bot edit is left out
+    for method in models.methods:
+        rows = live.conn.execute("SELECT s.rev_id, e.event_ts, s.score FROM edit_scores s JOIN edits e USING (wiki, rev_id) "
+                                 "WHERE s.model_version = ? AND e.bot_flag = 0",
+                                 (models.version("enwiki", method),)).fetchall()
+        ranked = ranking.rank("enwiki", *zip(*rows))
+        want = ranking.daily(ranked, pd.Series(states)).iloc[0]
+        own = day["methods"][method]
+        assert own["k"] == 3 == want["k"]
+        assert (own["tagged"], own["unknown"]) == (want["tagged"], want["unknown"])
+        assert own["precision"] == (None if pd.isna(want["precision"]) else want["precision"])
+
+
+def test_a_day_is_shown_only_when_its_outcomes_are_final(live, models):
+    filled(live, models)
+    check = supervised_check.Check(models)
+    early = check.build(live.conn, "enwiki", FINAL - 1)
+    assert early["days"] == [] and early["waiting_from"] == DAY
+    assert [d["day"] for d in check.build(live.conn, "enwiki", FINAL)["days"]] == [DAY]
+
+
+def test_the_page_shows_the_day_and_says_it_is_not_a_test(live, models):
+    filled(live, models)
+    client = web.create_app(models, live.path, clock=lambda: FINAL + 60).test_client()
+    page = client.get("/check")
+    assert page.status_code == 200
+    assert "not a test" in page.text and "Simple rule (baseline)" in page.text and "Supervised check" in page.text
+    assert "without the file of the supervised models" in page.text           # the test bundle has none
+    assert client.get("/check?wiki=dewiki").status_code == 400
+
+
+def test_an_empty_database_says_when_the_first_day_comes(live, models):
+    client = web.create_app(models, live.path, clock=lambda: START + 300).test_client()
+    page = client.get("/check?wiki=ruwiki")
+    today = int((START + 300) // acfg.DAY_S)
+    assert page.status_code == 200 and "No day has final outcomes yet" in page.text
+    assert f"{charts.day_name(today, year=True)} on {charts.day_name(today + 3, year=True)} at 06:00 UTC" in page.text

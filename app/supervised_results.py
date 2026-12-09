@@ -15,7 +15,7 @@ from . import config
 
 log = logging.getLogger(__name__)
 FILE = config.HISTORY.parent / "supervised.json"
-METHODS = ("baseline", "logistic", "boosting")          # compared; the protocol reports IF and LOF too, not shown here
+METHODS = ("baseline", "logistic", "boosting", "iforest", "lof")   # all five, as the protocol reports them
 PERIODS = ("past", "live")                              # 15-18 November (second use), 3-6 December (main test)
 DAY_KEYS = ("day", "k", "eligible", "tagged", "unknown", "precision", "base_rate")
 

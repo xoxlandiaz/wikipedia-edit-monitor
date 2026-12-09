@@ -1,5 +1,5 @@
 {
- "built_at": "2026-12-09T18:05:11.769051+00:00",
+ "built_at": "2026-12-09T18:56:05.334313+00:00",
  "frozen_at": "2026-12-01T06:53:42.210858+00:00",
  "models_file_sha256": "e4c9cefe6a5b2f8cb66c528a482986e9d5d54cd835eaa97039ef297f459ba18c",
  "periods": {
@@ -32,6 +32,16 @@
          "precision": 0.67,
          "tagged": 67,
          "unknown": 0
+        },
+        "iforest": {
+         "precision": 0.3939393939393939,
+         "tagged": 39,
+         "unknown": 1
+        },
+        "lof": {
+         "precision": 0.15,
+         "tagged": 15,
+         "unknown": 0
         }
        }
       },
@@ -58,6 +68,16 @@
          "precision": 0.79,
          "tagged": 79,
          "unknown": 0
+        },
+        "iforest": {
+         "precision": 0.65,
+         "tagged": 65,
+         "unknown": 0
+        },
+        "lof": {
+         "precision": 0.04040404040404041,
+         "tagged": 4,
+         "unknown": 1
         }
        }
       },
@@ -84,6 +104,16 @@
          "precision": 0.88,
          "tagged": 88,
          "unknown": 0
+        },
+        "iforest": {
+         "precision": 0.5,
+         "tagged": 50,
+         "unknown": 0
+        },
+        "lof": {
+         "precision": 0.24242424242424243,
+         "tagged": 24,
+         "unknown": 1
         }
        }
       },
@@ -110,6 +140,16 @@
          "precision": 0.78,
          "tagged": 78,
          "unknown": 0
+        },
+        "iforest": {
+         "precision": 0.42424242424242425,
+         "tagged": 42,
+         "unknown": 1
+        },
+        "lof": {
+         "precision": 0.16161616161616163,
+         "tagged": 16,
+         "unknown": 1
         }
        }
       }
@@ -165,6 +205,40 @@
        "robust": true,
        "low": 0.78,
        "high": 0.78
+      },
+      "iforest": {
+       "mean": 0.49204545454545456,
+       "ci": [
+        0.40909090909090906,
+        0.5935606060606061
+       ],
+       "diff": -0.0644949494949495,
+       "diff_ci": [
+        -0.12287878787878789,
+        -0.0010606060606060258
+       ],
+       "pr_auc": 0.12581170270956968,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.49,
+       "high": 0.495
+      },
+      "lof": {
+       "mean": 0.1486111111111111,
+       "ci": [
+        0.07070707070707072,
+        0.21931818181818183
+       ],
+       "diff": -0.4079292929292929,
+       "diff_ci": [
+        -0.5239141414141414,
+        -0.3168939393939394
+       ],
+       "pr_auc": 0.064704578733941,
+       "verdict": "below",
+       "robust": true,
+       "low": 0.1475,
+       "high": 0.155
       }
      }
     },
@@ -194,6 +268,16 @@
          "precision": 0.36,
          "tagged": 36,
          "unknown": 0
+        },
+        "iforest": {
+         "precision": 0.1348314606741573,
+         "tagged": 12,
+         "unknown": 11
+        },
+        "lof": {
+         "precision": 0.04,
+         "tagged": 4,
+         "unknown": 0
         }
        }
       },
@@ -220,6 +304,16 @@
          "precision": 0.3469387755102041,
          "tagged": 34,
          "unknown": 2
+        },
+        "iforest": {
+         "precision": 0.19540229885057472,
+         "tagged": 17,
+         "unknown": 13
+        },
+        "lof": {
+         "precision": 0.04040404040404041,
+         "tagged": 4,
+         "unknown": 1
         }
        }
       },
@@ -245,6 +339,16 @@
         "boosting": {
          "precision": 0.40404040404040403,
          "tagged": 40,
+         "unknown": 1
+        },
+        "iforest": {
+         "precision": 0.09523809523809523,
+         "tagged": 8,
+         "unknown": 16
+        },
+        "lof": {
+         "precision": 0.050505050505050504,
+         "tagged": 5,
          "unknown": 1
         }
        }
@@ -272,6 +376,16 @@
          "precision": 0.32323232323232326,
          "tagged": 32,
          "unknown": 1
+        },
+        "iforest": {
+         "precision": 0.1,
+         "tagged": 8,
+         "unknown": 20
+        },
+        "lof": {
+         "precision": 0.061224489795918366,
+         "tagged": 6,
+         "unknown": 2
         }
        }
       }
@@ -327,6 +441,40 @@
        "robust": true,
        "low": 0.35500000000000004,
        "high": 0.365
+      },
+      "iforest": {
+       "mean": 0.1313679636907068,
+       "ci": [
+        0.0976190476190476,
+        0.17155172413793104
+       ],
+       "diff": -0.10115702849923383,
+       "diff_ci": [
+        -0.15995670995670996,
+        -0.015290929199567656
+       ],
+       "pr_auc": 0.07727275750861701,
+       "verdict": "below",
+       "robust": false,
+       "low": 0.11250000000000002,
+       "high": 0.2625
+      },
+      "lof": {
+       "mean": 0.048033395176252325,
+       "ci": [
+        0.040202020202020204,
+        0.05601937744794888
+       ],
+       "diff": -0.18449159701368834,
+       "diff_ci": [
+        -0.21106060606060606,
+        -0.14590830990315526
+       ],
+       "pr_auc": 0.028523924364129406,
+       "verdict": "below",
+       "robust": true,
+       "low": 0.0475,
+       "high": 0.057499999999999996
       }
      }
     }
@@ -361,6 +509,16 @@
          "precision": 0.85,
          "tagged": 85,
          "unknown": 0
+        },
+        "iforest": {
+         "precision": 0.45918367346938777,
+         "tagged": 45,
+         "unknown": 2
+        },
+        "lof": {
+         "precision": 0.06,
+         "tagged": 6,
+         "unknown": 0
         }
        }
       },
@@ -386,6 +544,16 @@
         "boosting": {
          "precision": 0.77,
          "tagged": 77,
+         "unknown": 0
+        },
+        "iforest": {
+         "precision": 0.25252525252525254,
+         "tagged": 25,
+         "unknown": 1
+        },
+        "lof": {
+         "precision": 0.13,
+         "tagged": 13,
          "unknown": 0
         }
        }
@@ -413,6 +581,16 @@
          "precision": 0.8,
          "tagged": 36,
          "unknown": 55
+        },
+        "iforest": {
+         "precision": 0.3548387096774194,
+         "tagged": 22,
+         "unknown": 38
+        },
+        "lof": {
+         "precision": 0.0,
+         "tagged": 0,
+         "unknown": 92
         }
        }
       },
@@ -436,6 +614,16 @@
          "unknown": 100
         },
         "boosting": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        },
+        "iforest": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        },
+        "lof": {
          "precision": null,
          "tagged": 0,
          "unknown": 100
@@ -494,6 +682,40 @@
        "robust": false,
        "low": 0.495,
        "high": 0.8825000000000001
+      },
+      "iforest": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.11740132674310347,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.22999999999999998,
+       "high": 0.5825
+      },
+      "lof": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.06044221043161173,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.0475,
+       "high": 0.5275000000000001
       }
      }
     },
@@ -523,6 +745,16 @@
          "precision": 0.29591836734693877,
          "tagged": 29,
          "unknown": 2
+        },
+        "iforest": {
+         "precision": 0.09876543209876543,
+         "tagged": 8,
+         "unknown": 19
+        },
+        "lof": {
+         "precision": 0.031914893617021274,
+         "tagged": 3,
+         "unknown": 6
         }
        }
       },
@@ -548,6 +780,16 @@
         "boosting": {
          "precision": 0.40404040404040403,
          "tagged": 40,
+         "unknown": 1
+        },
+        "iforest": {
+         "precision": 0.125,
+         "tagged": 9,
+         "unknown": 28
+        },
+        "lof": {
+         "precision": 0.050505050505050504,
+         "tagged": 5,
          "unknown": 1
         }
        }
@@ -575,6 +817,16 @@
          "precision": 0.2708333333333333,
          "tagged": 13,
          "unknown": 52
+        },
+        "iforest": {
+         "precision": 0.09090909090909091,
+         "tagged": 6,
+         "unknown": 34
+        },
+        "lof": {
+         "precision": 0.0,
+         "tagged": 0,
+         "unknown": 62
         }
        }
       },
@@ -598,6 +850,16 @@
          "unknown": 100
         },
         "boosting": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        },
+        "iforest": {
+         "precision": null,
+         "tagged": 0,
+         "unknown": 100
+        },
+        "lof": {
          "precision": null,
          "tagged": 0,
          "unknown": 100
@@ -656,6 +918,40 @@
        "robust": false,
        "low": 0.205,
        "high": 0.5925
+      },
+      "iforest": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.0786587255483317,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.057499999999999996,
+       "high": 0.51
+      },
+      "lof": {
+       "mean": null,
+       "ci": [
+        null,
+        null
+       ],
+       "diff": null,
+       "diff_ci": [
+        null,
+        null
+       ],
+       "pr_auc": 0.029869168626331537,
+       "verdict": "no difference shown",
+       "robust": false,
+       "low": 0.02,
+       "high": 0.4425
       }
      }
     }
