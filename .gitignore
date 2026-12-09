@@ -27,6 +27,8 @@ visuals/
 !app/model_files/live_models.joblib
 # and, on the same terms, the frozen supervised models (issue #25; 0.4 MB)
 !app/model_files/supervised_models.joblib
+# and the frozen supervised models read by the check of the main test (SHA256 in docs/supervised_freeze_record.md)
+!snapshot/live/supervised_models.joblib
 
 # OS / editors
 .DS_Store

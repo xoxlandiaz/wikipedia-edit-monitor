@@ -1,6 +1,7 @@
 """Rebuild the collected database from the committed parts and check it against SHA256SUMS.
 
     python3 snapshot/restore.py [--out data/snapshot/wikimon.sqlite]
+    python3 snapshot/restore.py --source snapshot/live --name live.sqlite      # to data/snapshot/live.sqlite
 
 Standard library only. The result is the read-only snapshot; never run the collector on it.
 """
@@ -23,17 +24,18 @@ def expected(sums, name):
     raise SystemExit(f"{sums} has no entry for {name}")
 
 
-def part_files(folder):
-    parts = sorted(folder.glob("wikimon.sqlite.xz.part-[0-9][0-9]"))
+def part_files(folder, name="wikimon.sqlite"):
+    parts = sorted(folder.glob(f"{name}.xz.part-[0-9][0-9]"))
     if not parts or [p.name[-2:] for p in parts] != [f"{i:02d}" for i in range(len(parts))]:
         raise SystemExit(f"the snapshot parts in {folder} are missing or incomplete")
     return parts
 
 
-def restore(folder, out):
+def restore(folder, out, name="wikimon.sqlite"):
     """Check every part, decompress them in order, check the result, then move it into place."""
-    sums, parts = folder / "SHA256SUMS", part_files(folder)
-    listed = [line.partition("  ")[2] for line in sums.read_text(encoding="utf-8").splitlines() if ".part-" in line]
+    sums, parts = folder / "SHA256SUMS", part_files(folder, name)
+    listed = [line.partition("  ")[2] for line in sums.read_text(encoding="utf-8").splitlines()
+              if line.partition("  ")[2].startswith(f"{name}.xz.part-")]
     if listed != [p.name for p in parts]:
         raise SystemExit("the parts do not match SHA256SUMS; check out the repository again")
     for part in parts:
@@ -51,7 +53,7 @@ def restore(folder, out):
                         data = decompressor.decompress(chunk)
                         digest.update(data)
                         target.write(data)
-        if not decompressor.eof or digest.hexdigest() != expected(sums, "wikimon.sqlite"):
+        if not decompressor.eof or digest.hexdigest() != expected(sums, name):
             raise SystemExit("the restored database does not match SHA256SUMS")
         os.replace(temporary, out)
     finally:
@@ -61,11 +63,14 @@ def restore(folder, out):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", type=Path, default=HERE.parent / "data" / "snapshot" / "wikimon.sqlite")
+    parser.add_argument("--out", type=Path, help="default: data/snapshot/<name>")
+    parser.add_argument("--source", type=Path, default=HERE, help="folder of the parts and SHA256SUMS")
+    parser.add_argument("--name", default="wikimon.sqlite", help="file name listed in SHA256SUMS")
     args = parser.parse_args(argv)
+    args.out = args.out or HERE.parent / "data" / "snapshot" / args.name
     if args.out.exists():
         raise SystemExit(f"{args.out} already exists; remove it or pass --out")
-    print(restore(HERE, args.out))
+    print(restore(args.source, args.out, args.name))
     return 0
 
 

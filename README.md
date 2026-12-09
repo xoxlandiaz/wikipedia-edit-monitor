@@ -113,10 +113,22 @@ result changes.
 To work with the collected data directly, without the full reproduction: `python3 snapshot/restore.py`
 (`snapshot/README.md`), then open `data/snapshot/wikimon.sqlite` read-only.
 
+The main test of the supervised models (3-6 December 2026, `docs/supervised_results.md`) ran once on the live
+application's own data. It is not part of `make reproduce`; it is checked from its committed data and stored rankings:
+
+```
+make verify-live-test    # under a minute, 1.6 GB free; restores snapshot/live into data/live_check, then compares
+```
+
+It scores the stored features again with the frozen models, checks the recorded hashes of the data and of the top
+lists, evaluates the rankings again with the test's own code and compares every number (what this can and cannot
+show: `snapshot/live/README.md`).
+
 ## Repository
 
 - `wikimon/`: the collector (standard library only), with `wikimon/tests/`. See `wikimon/README.md`.
 - `snapshot/`: the collected, pseudonymised database as compressed parts, with a restore script. See `snapshot/README.md`.
+  `snapshot/live/`: the live application's data and stored rankings of the supervised main test (`snapshot/live/README.md`).
 - `analysis/`: features and Q1–Q3, with SQL queries in `analysis/queries/`. See `analysis/README.md`.
 - `app/`: the live application and the model check on historical days. See `app/README.md`.
 - `docs/`: the approved plan and approval, protocols, results, the checkpoint register and the figures. The dated AI use
@@ -127,8 +139,9 @@ To work with the collected data directly, without the full reproduction: `python
 
 ## Data rules
 
-Apart from this one snapshot and `app/history_files/history.json` (daily top lists of ten days, an exception approved by the
-owner on 2026-11-26), collected data, databases, logs and the pseudonymisation key are never committed. Everything under
+Apart from this one snapshot, `snapshot/live/` (the live application's data and stored rankings of the supervised
+main test, an exception approved by the owner on 2026-12-09) and `app/history_files/history.json` (daily top lists of
+ten days, an exception approved by the owner on 2026-11-26), collected data, databases, logs and the pseudonymisation key are never committed. Everything under
 `data/` is git-ignored.
 
 ## Checked from a fresh clone
