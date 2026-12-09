@@ -2,6 +2,7 @@
 their availability, offered in the queue only when loaded."""
 import dataclasses
 import json
+import re
 import shutil
 
 import numpy as np
@@ -176,3 +177,41 @@ def test_shipped_results_file_loads_and_the_figure_draws_both_parts(analysis_out
     raw = json.loads(sr.build(analysis_out, tmp_path / "s.json").read_text())
     fig = supervised_figure.figure(raw)
     assert [len(ax.get_xticks()) for ax in fig.axes] == [8, 8]
+
+
+def test_a_live_day_without_any_known_outcome_is_shown_as_a_gap_not_as_nan(analysis_out, tmp_path, live, models):
+    """6 December 2026: every edit of every top list had an unknown outcome, so the shares of that day are NaN."""
+    from analysis import supervised, supervised_figure
+    from app import history
+    from app import supervised_results as sr
+    result = fake_result(20790)
+    for m, values in result["wikis"]["enwiki"]["test"].items():
+        values["days"][3] |= {"precision": float("nan"), "base_rate": float("nan"), "tagged": 0, "unknown": 100}
+        values["precision"] |= {"mean": float("nan"), "ci": [float("nan")] * 2}
+        values["low"], values["high"] = {"mean": 0.25}, {"mean": 0.75}
+    (analysis_out / supervised.LIVE["result"]).write_text(json.dumps(result))
+    target = sr.build(analysis_out, tmp_path / "s.json")
+    raw = json.loads(target.read_text())                 # strict JSON: no NaN token in the file
+    day = raw["periods"]["live"]["wikis"]["enwiki"]["days"][3]
+    assert day["base_rate"] is None and day["methods"]["boosting"]["precision"] is None
+    summary = raw["periods"]["live"]["wikis"]["enwiki"]["summary"]["boosting"]
+    assert summary["mean"] is None and (summary["low"], summary["high"]) == (0.25, 0.75)
+    page = web.create_app(models, live.path, past=history.load(), supervised=sr.load(target)).test_client()
+    text = page.get("/results?wiki=enwiki").get_data(as_text=True)
+    assert not re.search(r"\bnan\b", text, re.I) and "no known outcome" in text and "not defined" in text
+    assert "no verdict possible" in text
+    assert text.count('class="f-boosting"') == 7          # 4 + 3 points: the empty day has none
+    fig = supervised_figure.figure(raw)
+    assert [len(ax.get_xticks()) for ax in fig.axes] == [8, 8]
+
+
+def test_chart_lines_break_at_days_without_a_value():
+    """None at the start and in the middle: no point there, and the next point starts a new segment."""
+    from types import SimpleNamespace
+    from app import charts
+    days = [1, 2, 3, 4, 5]
+    shares = {1: None, 2: 0.4, 3: 0.5, 4: None, 5: 0.6}
+    by = {("enwiki", d): {"methods": {"baseline": {"precision": shares[d]}}, "base_rate": 0.05} for d in days}
+    c = charts.lines(SimpleNamespace(days=days, by=by, period={d: "live" for d in days}), "enwiki", ("baseline",))
+    assert len(c["points"]["baseline"]) == 3 and len(c["points"]["random"]) == 5
+    assert [part[0] for part in c["paths"]["baseline"].split()] == ["M", "L", "M"]

@@ -6,6 +6,7 @@
 """
 import json
 import logging
+import math
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,10 +24,24 @@ class ResultsError(Exception):
     pass
 
 
+def _number(value):
+    """A share, or None where it is not defined (a day whose top k holds no known outcome gives NaN)."""
+    return None if value is None or (isinstance(value, float) and math.isnan(value)) else value
+
+
 def _summary(values):
-    return {"mean": values["precision"]["mean"], "ci": values["precision"]["ci"], "diff": values["precision"]["diff"],
-            "diff_ci": values["precision"]["diff_ci"], "pr_auc": values["pr_auc"], "verdict": values["verdict"],
-            "robust": values["robust_to_unknown"]}
+    p = values["precision"]
+    return {"mean": _number(p["mean"]), "ci": [_number(v) for v in p["ci"]], "diff": _number(p["diff"]),
+            "diff_ci": [_number(v) for v in p["diff_ci"]], "pr_auc": _number(values["pr_auc"]),
+            "verdict": values["verdict"], "robust": values["robust_to_unknown"],
+            # all unknown outcomes counted as not tagged (low) and as tagged (high), the same way for every method
+            "low": _number(values.get("low", {}).get("mean")), "high": _number(values.get("high", {}).get("mean"))}
+
+
+def _day(day, methods):
+    return {k: _number(day[k]) for k in DAY_KEYS} | {"methods": {
+        m: {"precision": _number(d["precision"]), "tagged": d["tagged"], "unknown": d["unknown"]}
+        for m, d in methods.items()}}
 
 
 def build(analysis_dir, target=FILE, now=None):
@@ -48,16 +63,13 @@ def build(analysis_dir, target=FILE, now=None):
         payload["periods"][period] = {
             "evaluated_at": result["evaluated_at"],
             "wikis": {w: {"edits": r["edits"],
-                          "days": [{k: d[k] for k in DAY_KEYS} | {"methods": {m: {"precision": r["test"][m]["days"][i]["precision"],
-                                                                               "tagged": r["test"][m]["days"][i]["tagged"],
-                                                                               "unknown": r["test"][m]["days"][i]["unknown"]}
-                                                                           for m in METHODS}}
+                          "days": [_day(d, {m: r["test"][m]["days"][i] for m in METHODS})
                                    for i, d in enumerate(r["test"]["baseline"]["days"])],
                           "summary": {m: _summary(r["test"][m]) for m in METHODS}}
                       for w, r in result["wikis"].items()}}
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_suffix(".part")
-    part.write_text(json.dumps(payload, indent=1, default=float) + "\n", encoding="utf-8")
+    part.write_text(json.dumps(payload, indent=1, default=float, allow_nan=False) + "\n", encoding="utf-8")
     os.replace(part, target)
     return target
 

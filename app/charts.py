@@ -39,13 +39,17 @@ def spread(labels, distance=15):
 
 
 def lines(history, wiki, methods):
-    """Daily precision of every method and the base rate, as points and paths."""
+    """Daily precision of every method and the base rate, as points and paths.
+
+    A day without any known outcome in the top k has no value (None): it gets no point, and the line breaks there.
+    """
     days = history.days
     values = {m: [history.by[wiki, d]["methods"][m]["precision"] for d in days] for m in methods}
     values["random"] = [history.by[wiki, d]["base_rate"] for d in days]
-    step = 0.1 if max(map(max, values.values())) <= 0.5 else 0.2
+    highest = max((v for vs in values.values() for v in vs if v is not None), default=0)
+    step = 0.1 if highest <= 0.5 else 0.2
     top = step
-    while top < max(map(max, values.values())):
+    while top < highest:
         top = round(top + step, 10)
     breaks = [i for i in range(1, len(days)) if history.period[days[i]] != history.period[days[i - 1]]]
     inner = W - LEFT - RIGHT - GAP * len(breaks)
@@ -58,12 +62,14 @@ def lines(history, wiki, methods):
         return TOP + (H - TOP - BOTTOM) * (1 - v / top)
     paths, points = {}, {}
     for m, v in values.items():
-        points[m] = [(round(x(i), 1), round(y(p), 1)) for i, p in enumerate(v)]
-        paths[m] = " ".join(f"{'M' if i == 0 or i in breaks else 'L'}{px},{py}" for i, (px, py) in enumerate(points[m]))
+        drawn = [(i, round(x(i), 1), round(y(p), 1)) for i, p in enumerate(v) if p is not None]
+        points[m] = [(px, py) for _, px, py in drawn]
+        paths[m] = " ".join(f"{'M' if n == 0 or i in breaks or drawn[n - 1][0] != i - 1 else 'L'}{px},{py}"
+                            for n, (i, px, py) in enumerate(drawn))
     ticks = [(round(step * i, 10), round(y(step * i), 1)) for i in range(round(top / step) + 1)]
     return {"w": W, "h": H, "left": LEFT, "right": W - RIGHT, "bottom": H - BOTTOM, "top": TOP, "band": round(band, 1), "paths": paths,
             "points": points, "ticks": ticks, "daily": values, "end": W - RIGHT + 8,
-            "labels": spread([(points[m][-1][1], m) for m in values]),
+            "labels": spread([(points[m][-1][1], m) for m in values if points[m]]),
             "days": [{"day": d, "x": round(x(i) - band / 2, 1), "mid": round(x(i), 1), "name": day_name(d),
                       "period": history.period[d]} for i, d in enumerate(days)],
             "breaks": [round((x(b - 1) + x(b)) / 2, 1) for b in breaks]}
