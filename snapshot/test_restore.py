@@ -55,3 +55,14 @@ def test_main_refuses_to_overwrite(folder, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="already exists"):
         restore.main(["--out", str(out)])
     assert out.read_bytes() == b"keep"
+
+
+def test_restores_another_file_and_ignores_the_parts_of_others(folder, tmp_path):
+    """Two files in one folder (the live test): each is restored from its own parts only."""
+    other = lzma.compress(b"other" * 1000)
+    (folder / "live.sqlite.xz.part-00").write_bytes(other)
+    with (folder / "SHA256SUMS").open("a") as sums:
+        sums.write(f"{hashlib.sha256(b'other' * 1000).hexdigest()}  live.sqlite\n"
+                   f"{hashlib.sha256(other).hexdigest()}  live.sqlite.xz.part-00\n")
+    assert restore.restore(folder, tmp_path / "x" / "live.sqlite", "live.sqlite").read_bytes() == b"other" * 1000
+    assert restore.restore(folder, tmp_path / "y" / "wikimon.sqlite").read_bytes() == PAYLOAD

@@ -7,6 +7,9 @@ successful check between 48 and 54 hours; not vandalism, and on Russian Wikipedi
 
 Evaluated once at 2026-12-09T17:52:44Z. The scores, rankings and hashes of the top lists were written at 17:52:39Z,
 before any outcome was read (`supervised_live_ranking.json`); the run cannot be repeated (`supervised_live_started.json`).
+The copy, the stored scores, the ranking record, the result and the frozen models are in `snapshot/live/`.
+`make verify-live-test` (under a minute) scores the stored features again with the frozen models, checks the recorded
+hashes and evaluates the stored rankings again; every number equals the result below (limits: `snapshot/live/README.md`).
 
 **Result: no verdict is possible.** Every method gets "no difference shown" on both wikis, and no verdict is robust
 to unknown outcomes. The cause is a loss of outcomes, not the models: no top list of 6 December holds a known

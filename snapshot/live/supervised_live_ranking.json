@@ -1,0 +1,54 @@
+{
+ "ranked_at": "2026-12-09T17:52:39.891102+00:00",
+ "top_sha256": {
+  "enwiki": {
+   "baseline": "5e5bed12d0e56ec56dfafd982d6c4cc85664278fbc15136c1fba89fc5f67221d",
+   "iforest": "45296b15679d2180357b7a55bcda24cae4fb6156ed3d45ecc4ab7be4cb380eaf",
+   "lof": "926df8456aaef517ab59abd7c84216187238f77e519935f93ff92c8272bcd74d",
+   "logistic": "7c775ba768128d42044c1594cc59789a7b53a44397c62335be667491e64361dc",
+   "boosting": "f08a3b37273a219db4ec72988105bebbe80978531cd8810c542895707c309bec"
+  },
+  "ruwiki": {
+   "baseline": "c2e202fe939d77e71c399d75247e390edf9fc9624b94ae7ee49b36e76f703950",
+   "iforest": "0010e4581a17d13b6343f96f55e8df8ca73c14f831ad5eecb7b036142c085b9a",
+   "lof": "29a2709d633cd1967d59033afb8209aff31228706ccb80b1ae62db500eaa955a",
+   "logistic": "4b04ff71d779b04368e13543eefd900cf62f793bc8b5553931837622af61fec8",
+   "boosting": "e63405bb8f338ef81be9471e2dfe571fcfa860e5a4dd824bc5405aa3c7401a97"
+  }
+ },
+ "days": [
+  20790,
+  20791,
+  20792,
+  20793
+ ],
+ "scores_file_sha256": "8e29eb11ed5078037707f0d4b5d507d3ebee0d4d4aada4778248d2016111f109",
+ "sources_sha256": {
+  "analysis/supervised.py": "b61194f29dd995b63584b610c27a4eef18042d234b3be9d3e05a7ab300e32b07",
+  "analysis/classifier.py": "724c3fc74caad47af8ef75a35a16e7a1550fea1e0e46371d81aadc7a2e63b0f2",
+  "analysis/q2.py": "303d8eebda465174371b6063dda524e55cd7134205f874fbf6c3490e9d311012",
+  "analysis/q2_design.py": "f2fe2c3879b736f22cfcf5ce76670d91fed856828664270c042342ec1ac1af33",
+  "analysis/detectors.py": "eb9eae10581c05109ad077034f6df8a4fac8da131d21b02594c841fed625fb4c",
+  "analysis/ranking.py": "f966b347f8a77884689ed51f956a4e80467785d27048bdf03fa35c75554fa04a",
+  "analysis/features.py": "9d2a13e0fb852d406f2055edfb72e97e2565c51902d49fa674a565d0273069da",
+  "analysis/lagged.py": "32b016114c34077baa9882b86616304bb5f796484078b86b073573610d4a5568",
+  "analysis/clustering.py": "a6f3b387002cde07c10d543687724934b708e8d24a1b2ff5d670f72605b6c7db",
+  "analysis/editor_days.py": "d2390dd8d9f20d4800fe3d5fc91854f7ce52d5710d4e38f15dad295ba2eb066d",
+  "analysis/evaluation.py": "6348ad9e10eb34eafea5a973d8d724a79553ac99317981882c5a19e98f732365",
+  "analysis/labels.py": "9912c4580bf47445b801ed01aed9fa3522f5048b3cf7ac5fcae4e8a41bb5a494",
+  "analysis/config.py": "3828ab3cbbe8da8b72b4174a77b5a62099d7b2abee218964d62655d087f15a49",
+  "analysis/db.py": "06c1989a6ad5f0906b6b98a431000dbe93d573cc778dc80be564be0dbe407dcc",
+  "analysis/split.py": "dfb094b34fc998f980148ad5fc12f097042303fd4d4baf43a8330bc52694e6e9",
+  "analysis/build.py": "ec2c5d0deb7095790630ae75cfd633bb50e7a3c003cb96c66adb5f4388f1f540",
+  "analysis/q1.py": "f625015706d0461c8d57963d6d1be511d522a8517a9b5ac2cff0521de153616c",
+  "app/scoring.py": "d6c9a2490b95331b650a740799d67e3706f6f2c5944d7f03e6dff903a15ccadd",
+  "app/config.py": "dadbb8a01ae86aea87ef062e5a35f026f606de92f2b376c99773489c4acbd85d"
+ },
+ "copy_sha256": "ae08263b06f4be07c474ad3ba3c45dbef67845f0352335febe885ce06d994863",
+ "collection_meta": {
+  "collection_start": "1795634277.187",
+  "collection_start_iso": "2026-11-25T19:17:57.187004+00:00",
+  "dataset": "smoke_test",
+  "key_fingerprint": "53eb65cb5089531c"
+ }
+}

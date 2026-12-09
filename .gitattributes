@@ -1,2 +1,4 @@
 snapshot/*.part-* binary
 snapshot/SHA256SUMS text eol=lf
+snapshot/live/*.part-* binary
+snapshot/live/SHA256SUMS text eol=lf

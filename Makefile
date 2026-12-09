@@ -16,7 +16,7 @@ JOBS ?= -1
 RUN = "$(PY)" -m
 ON = --db "$(DB)" --out "$(OUT)"
 
-.PHONY: setup snapshot reproduce fresh rebuild compare test
+.PHONY: setup snapshot reproduce fresh rebuild compare test verify-live-test
 
 setup:
 	$(PYTHON) -m venv .venv
@@ -65,3 +65,7 @@ compare:
 
 test:
 	"$(PY)" -m pytest wikimon/tests analysis app snapshot -q -p no:cacheprovider
+
+# The main test of the supervised models (3-6 December 2026) from its committed data and stored rankings, about 30 s
+verify-live-test:
+	"$(PY)" -m analysis.verify_supervised_live
