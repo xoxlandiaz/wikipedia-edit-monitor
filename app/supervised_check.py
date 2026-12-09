@@ -74,8 +74,46 @@ def day(conn, wiki, d, versions):
         tagged = sum(s == "tag_observed" for *_, s in chosen)
         known = sum(s in ("tag_observed", "tag_not_observed") for *_, s in chosen)
         out["methods"][method] = {"k": k, "tagged": tagged, "unknown": k - known,
-                                  "precision": tagged / known if known else None}
+                                  "precision": tagged / known if known else None, "top": chosen}
+    rule = {r[0] for r in out["methods"].get("baseline", {}).get("top", [])}
+    for own in out["methods"].values():
+        own["with_rule"] = sum(r[0] in rule for r in own["top"])
     return out
+
+
+DETAILS = """
+SELECT e.wiki, e.rev_id, e.old_rev_id, p.title, d.category, e.event_ts AS at,
+       COALESCE(e.len_new, 0) - COALESCE(e.len_old, 0) AS delta
+FROM edits e JOIN pages p ON p.page_key = e.page_key JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
+WHERE e.wiki = ? AND e.rev_id IN ({})
+"""
+
+
+def rows(conn, wiki, chosen, rule=()):
+    """The edits of one top list in review order, for the page: title, account type, size change, outcome."""
+    if not chosen:
+        return []
+    found = {r[1]: r for r in conn.execute(DETAILS.format(",".join("?" * len(chosen))),
+                                           (wiki, *[c[0] for c in chosen]))}
+    rule = {r[0] for r in rule}
+    out = []
+    for rank, (rev_id, score, state) in enumerate(chosen, 1):
+        e = found.get(rev_id)
+        out.append({"rank": rank, "wiki": wiki, "rev_id": rev_id, "old_rev_id": e[2] if e else None,
+                    "title": e[3] if e else None, "category": e[4] if e else "-", "delta": e[6] if e else 0,
+                    "score": score, "state": state or "waiting", "in_rule": rev_id in rule})
+    return out
+
+
+class Series:
+    """The shown days in the shape `charts.lines` draws: oldest first, one period, a missing method has no value."""
+
+    def __init__(self, wiki, days, methods):
+        self.days = [d["day"] for d in reversed(days)]
+        self.period = dict.fromkeys(self.days, "recent")
+        self.by = {(wiki, d["day"]): {"base_rate": d["base_rate"],
+                                      "methods": {m: d["methods"].get(m, {"precision": None}) for m in methods}}
+                   for d in days}
 
 
 def summary(days, methods):
