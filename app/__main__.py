@@ -5,9 +5,10 @@ import os
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 
-from . import bundle, collecting, config, history, live_db, login, scoring, supervised_results
+from . import bundle, collecting, config, history, live_db, login, scoring, supervised_check, supervised_results
 
 log = logging.getLogger(__name__)
 RETRY_BIND_S = 30
@@ -41,6 +42,8 @@ def serve(args, models, key=None):
     app = create_app(models, args.db, state, past=history.load_or_none(),
                      supervised=supervised_results.load(), **web)
     scheme = "https" if context else "http"
+    threading.Thread(target=supervised_check.warm, name="check-warm", daemon=True,
+                     args=(app.extensions["supervised_check"], lambda: live_db.open_live(args.db), time.time, stop)).start()
 
     def listen(host):
         try:
