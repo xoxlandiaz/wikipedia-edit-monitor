@@ -6,7 +6,7 @@ import pandas as pd
 
 from analysis import config as acfg
 from analysis import ranking
-from app import charts, supervised_check, web
+from app import charts, live_db, supervised_check, web
 from wikimon.tests.conftest import START, make_event
 
 T = int(START + 50)
@@ -90,3 +90,29 @@ def test_the_page_lists_the_chosen_top_with_outcomes_overlap_and_a_chart(live, m
     assert f"diff={top[0][0]}" in cells and '<svg class="chart"' in page.text
     assert client.get("/check?wiki=enwiki&day=1999-01-01").status_code == 400
     assert client.get("/check?wiki=enwiki&method=boosting").status_code == 400    # not in this bundle
+
+
+def test_kept_days_survive_a_restart_and_an_incomplete_day_is_not_kept(live, models, monkeypatch):
+    filled(live, models)
+    first = supervised_check.Check(models, live.path).build(live.conn, "enwiki", FINAL)
+    assert (live.path.parent / "live.sqlite.check.json").is_file()
+
+    def refuse(*_):
+        raise AssertionError("a kept day was computed again")
+    with monkeypatch.context() as m:
+        m.setattr(supervised_check, "day", refuse)
+        again = supervised_check.Check(models, live.path).build(live.conn, "enwiki", FINAL)
+    assert again["days"] == first["days"]
+    (live.path.parent / "live.sqlite.check.json").unlink()
+    live.stream(make_event(500, ts=T + 70))                                       # its outcome is not written yet
+    live.score(models)
+    check = supervised_check.Check(models, live.path)
+    assert check.build(live.conn, "enwiki", FINAL)["days"][0]["complete"] is False and check.kept == {}
+
+
+def test_warming_up_keeps_both_wikis_and_a_failure_does_not_stop_the_application(live, models):
+    filled(live, models)
+    check = supervised_check.Check(models, live.path)
+    supervised_check.warm(check, lambda: live_db.open_live(live.path), lambda: FINAL)
+    assert {k.split("|")[0] for k in check.kept} == {"enwiki"} and len(check.kept) == 1
+    supervised_check.warm(check, lambda: 1 / 0, lambda: FINAL)                 # logged, not raised

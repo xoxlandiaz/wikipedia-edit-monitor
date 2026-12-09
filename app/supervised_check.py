@@ -5,39 +5,41 @@ Descriptive monitoring of the running database, not a test: the days are not fix
 they close. The frozen test of the supervised models is on the results page. The ranking follows the evaluation:
 a day is a UTC day of `event_ts`, bot edits are left out, k = min(100, ceil(5 % of the scored edits)), equal scores
 are ordered by the seeded tie key, and an edit with an unknown or missing outcome keeps its place in the top k."""
+import json
+import logging
 import math
+import os
 import threading
+from pathlib import Path
 
 import numpy as np
 
 from analysis import config as acfg
 from analysis import ranking
 
+from . import config
 from .queries import BOT
 
 DAYS = 14                                     # closed days shown, the latest first
+FORMAT = 1                                    # of the file of kept days; another value: computed again
 
-COUNTS = f"""
-SELECT CAST(e.event_ts / {acfg.DAY_S} AS INTEGER) AS day, s.model_version, COUNT(*) AS n,
-       COALESCE(SUM(l.state = 'tag_observed'), 0) AS tagged, COALESCE(SUM(l.state = 'tag_not_observed'), 0) AS clean
-FROM edits e JOIN edit_scores s ON s.wiki = e.wiki AND s.rev_id = e.rev_id
-JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
-LEFT JOIN edit_labels l ON l.wiki = e.wiki AND l.rev_id = e.rev_id
-WHERE e.wiki = ? AND e.event_ts >= ? AND e.event_ts < ? AND NOT {BOT}
-GROUP BY 1, 2
-"""
+log = logging.getLogger(__name__)
 
-# RANK keeps every edit tied with the k-th one, so that the tie key can decide among them as in the evaluation
-TOP = f"""
-WITH r AS (
-  SELECT s.rev_id, s.model_version, s.score,
-         RANK() OVER (PARTITION BY s.model_version ORDER BY s.score DESC) AS place
+# One pass over the day's scored human edits: the counts per method, then every edit tied with or above the k-th
+# (RANK), so that the tie key can decide among equal scores as in the evaluation.
+DAY_ROWS = f"""
+WITH x AS (
+  SELECT s.rev_id, s.model_version, s.score, l.state
   FROM edits e JOIN edit_scores s ON s.wiki = e.wiki AND s.rev_id = e.rev_id
   JOIN editors d ON d.wiki = e.wiki AND d.editor_id = e.editor_id
-  WHERE e.wiki = ? AND e.event_ts >= ? AND e.event_ts < ? AND NOT {BOT})
-SELECT r.rev_id, r.model_version, r.score, l.state FROM r
-LEFT JOIN edit_labels l ON l.wiki = ? AND l.rev_id = r.rev_id
-WHERE r.place <= ?
+  LEFT JOIN edit_labels l ON l.wiki = e.wiki AND l.rev_id = e.rev_id
+  WHERE e.wiki = ? AND e.event_ts >= ? AND e.event_ts < ? AND NOT {BOT}),
+r AS (SELECT rev_id, model_version, score, state,
+             RANK() OVER (PARTITION BY model_version ORDER BY score DESC) AS place FROM x)
+SELECT 'n', model_version, COUNT(*), COALESCE(SUM(state = 'tag_observed'), 0),
+       COALESCE(SUM(state = 'tag_not_observed'), 0), SUM(state IS NULL) FROM x GROUP BY model_version
+UNION ALL
+SELECT 't', model_version, rev_id, score, state, NULL FROM r WHERE place <= ?
 """
 
 
@@ -56,13 +58,16 @@ def top(rows, wiki, k):
 
 
 def day(conn, wiki, d, versions):
-    """One closed day: per method k, tagged, unknown and precision over the known outcomes."""
+    """One closed day: per method k, tagged, unknown and precision over the known outcomes. `complete` is false
+    while an edit of the day has no outcome row yet (a slow label queue): such a day is not kept."""
     lo, hi = d * acfg.DAY_S, (d + 1) * acfg.DAY_S
-    counts = {r[1]: r for r in conn.execute(COUNTS, (wiki, lo, hi))}
-    cand = {}
-    for rev_id, version, score, state in conn.execute(TOP, (wiki, lo, hi, wiki, ranking.MAX_BUDGET)):
-        cand.setdefault(version, []).append((rev_id, score, state))
-    out = {"day": d, "methods": {}}
+    counts, cand = {}, {}
+    for kind, version, a, b, c, waiting in conn.execute(DAY_ROWS, (wiki, lo, hi, ranking.MAX_BUDGET)):
+        if kind == "n":
+            counts[version] = (None, version, a, b, c, waiting)
+        else:
+            cand.setdefault(version, []).append((a, b, c))
+    out = {"day": d, "methods": {}, "complete": not any(r[5] for r in counts.values())}
     base = counts.get(versions["baseline"])
     out["eligible"] = base[2] if base else 0
     out["base_rate"] = base[3] / (base[3] + base[4]) if base and base[3] + base[4] else None
@@ -133,10 +138,35 @@ def summary(days, methods):
 
 
 class Check:
-    """Closed days are final, so each is computed once per process and kept."""
+    """Closed, complete days are final: each is computed once and kept, in memory and, with `path`, in a JSON file
+    next to the database, so that a restart does not compute them again. (Computing days in parallel threads was
+    measured slower than one after another, so it is not done.)"""
 
-    def __init__(self, bundle):
-        self.bundle, self.kept, self.lock = bundle, {}, threading.Lock()
+    def __init__(self, bundle, path=None):
+        self.bundle, self.lock = bundle, threading.Lock()
+        self.db = Path(path) if path else None
+        self.file = self.db.with_name(self.db.name + ".check.json") if self.db else None
+        self.kept = self._read()
+
+    def _read(self):
+        try:
+            raw = json.loads(self.file.read_text(encoding="utf-8")) if self.file and self.file.is_file() else {}
+            return {k: _from_json(v) for k, v in raw.get("days", {}).items()} if raw.get("format") == FORMAT else {}
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            log.warning("the kept days of the supervised check cannot be read (%s); computing them again", exc)
+            return {}
+
+    def _write(self):
+        if not self.file:
+            return
+        try:
+            tmp = self.file.with_name(self.file.name + ".tmp")
+            with self.lock:
+                body = json.dumps({"format": FORMAT, "days": self.kept})
+            tmp.write_text(body, encoding="utf-8")
+            os.replace(tmp, self.file)
+        except OSError as exc:
+            log.warning("the kept days of the supervised check cannot be written (%s)", exc)
 
     def build(self, conn, wiki, now):
         methods = self.bundle.methods
@@ -147,16 +177,43 @@ class Check:
             return {"days": [], "summary": summary([], methods), "methods": methods,
                     "waiting_from": max(end, int(now // acfg.DAY_S)), "partial_before": None}
         start = max(int(first[0] // acfg.DAY_S), end - DAYS)
-        days = []
-        for d in range(end - 1, start - 1, -1):
-            key = (wiki, d, tuple(versions.values()))
-            with self.lock:
-                found = self.kept.get(key)
-            if found is None:
-                found = day(conn, wiki, d, versions)
+        wanted = list(range(end - 1, start - 1, -1))
+        key = {d: f"{wiki}|{d}|{','.join(versions.values())}" for d in wanted}
+        with self.lock:
+            found = {d: self.kept[key[d]] for d in wanted if key[d] in self.kept}
+        todo = [d for d in wanted if d not in found]
+        if todo:
+            fresh = {d: day(conn, wiki, d, versions) for d in todo}
+            found.update(fresh)
+            keep = {key[d]: v for d, v in fresh.items() if v["complete"]}
+            if keep:
                 with self.lock:
-                    self.kept[key] = found
-            days.append(found)
+                    self.kept.update(keep)
+                self._write()
+        days = [found[d] for d in wanted]
         partial = math.floor(first[1] / acfg.DAY_S) if first[1] % acfg.DAY_S else None
         return {"days": days, "summary": summary(days, methods), "methods": methods, "waiting_from": max(end, start),
                 "partial_before": partial}
+
+
+def _from_json(day_):
+    """JSON turns the (rev_id, score, state) tuples of a top list into lists; the page and tests expect tuples."""
+    for own in day_["methods"].values():
+        own["top"] = [tuple(r) for r in own["top"]]
+    return day_
+
+
+def warm(check, open_conn, clock, stop=None):
+    """Compute the missing days of both wikis in the background when the application starts, so that the first
+    visitor of the page does not wait for them. A failure is logged; the page then computes the days itself."""
+    try:
+        conn = open_conn()
+        try:
+            for wiki in config.WIKIS:
+                if stop is not None and stop.is_set():
+                    return
+                check.build(conn, wiki, clock())
+        finally:
+            conn.close()
+    except Exception:                                      # noqa: BLE001 - only a head start, never fatal
+        log.exception("the supervised check could not be prepared in advance")

@@ -243,7 +243,8 @@ def create_app(bundle, db_path=None, state=None, secret_key=None, clock=time.tim
             sc=supervised and charts.lines(supervised, wiki, supervised_results.METHODS),
             sup_methods=supervised_results.METHODS)
 
-    check = supervised_check.Check(bundle)
+    check = supervised_check.Check(bundle, db_path)
+    app.extensions["supervised_check"] = check           # warmed up in the background by `serve`
 
     @app.get("/check")
     def model_check():
