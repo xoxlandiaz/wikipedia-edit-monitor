@@ -58,7 +58,7 @@ make test                        # wikimon, analysis, app and snapshot tests; ab
 .venv/bin/python -m app run      # collector + scorer + page; Ctrl+C stops all
 ```
 
-Open <http://127.0.0.1:8765>. On the first start the application creates its own database and key in `data/live/`.
+Open <http://127.0.0.1:8765> (if that port is taken, add `--port 8766` and open that port). On the first start the application creates its own database and key in `data/live/`.
 
 - `/`: the latest edits around a globe.
 - `/queue`: the review queue, with newly scored edits after a minute.
@@ -82,8 +82,8 @@ on another stack the run is expected to stop at that check, before any test outc
 
 `make reproduce` restores `snapshot/` (about 20 s, 1.9 GB) and runs every step in order: audit, Q1, lagged clusters,
 features, Q2 draft and freeze, a check of the freeze, the Q2 and Q1 tests, the unseen days, Q3, exploration, the bot
-profile, robustness, the figures and the live model bundle. It took about 15 minutes on a 10-core laptop. Everything
-goes to `data/reproduce` (set `OUT=...` for another folder), which must be empty: the one-time steps refuse to run
+profile, robustness, the figures and the live model bundle. It took 17 and 47 minutes on two runs on a 10-core laptop
+(`docs/final_check.md`). Everything goes to `data/reproduce` (set `OUT=...` for another folder), which must be empty: the one-time steps refuse to run
 twice, and earlier outputs, including `data/analysis`, are never written to. The database is opened read-only and its
 SHA256 is checked first.
 
@@ -148,15 +148,17 @@ ten days, an exception approved by the owner on 2026-11-26), collected data, dat
 
 ## Checked from a fresh clone
 
-On 1 December 2026, a fresh clone of branch `readme` at `ffd4e8f` from GitHub, on macOS 27 (Apple silicon, 10 cores)
-with Python 3.15.2, following the steps above in order:
+On 10 December 2026, a fresh clone of `main` at `89029c8` from GitHub, on macOS 27 (Apple M5, 10 cores) with
+Python 3.15.2, following the steps above in order (full record: `docs/final_check.md`):
 
 | step | result |
 |---|---|
-| 1. `make setup` | 19 s |
-| 2. new database, `run --max-minutes 1`, `status`, query | 144 new edits stored (135 enwiki, 9 ruwiki), 0 quarantined, listed by `status` and the query |
-| 3. `make test` | 538 passed, 4 skipped (they need the original `data/analysis`, which a clone does not have), 3 min |
-| 4. `app run` | all pages answered; 4,706 enwiki and 474 ruwiki new edits scored; Ctrl+C closed the session |
-| 5. `make reproduce` | 17 min; "the reproduction agrees with the committed results": freeze matched, all 88 result rows found, 12 of 12 figures byte-identical |
+| 1. `make setup` | 20 s |
+| 2. new database, `run --max-minutes 1`, `status`, query | 194 new edits stored (189 enwiki, 5 ruwiki), 1 quarantined, listed by `status` and the query |
+| 3. `make test` | 581 passed, 4 skipped (they need the original `data/analysis`, which a clone does not have), 3 min 35 s |
+| 4. `app run` | all six pages answered; the queue showed 89 newly scored edits after 2 min; Ctrl+C closed the session |
+| 5. `make verify-live-test` | 24 s; every number equals the committed result of the supervised main test |
+| 6. `make reproduce` | 47 min; "the reproduction agrees with the committed results": freeze matched, all 88 result rows found, 12 of 12 figures byte-identical |
 
-`git status` stayed clean: everything the steps write is under the git-ignored `data/`.
+No step wrote outside the git-ignored `data/`, so `git status` stayed clean. An earlier check of the README
+steps, on 1 December at `ffd4e8f`, also passed (538 tests, reproduction in 17 min).
